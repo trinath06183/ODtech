@@ -5,6 +5,7 @@
 <div id="ewayUploadModal"
      class="fixed inset-0 z-[300] hidden items-center justify-center p-4"
      style="background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(8px);">
+    {% csrf_token %}
 
     <div class="bg-white rounded-3xl shadow-2xl w-full max-w-lg border border-slate-100 overflow-hidden flex flex-col"
          style="max-height: 90vh; animation: ewayModalPop 0.22s cubic-bezier(.34,1.56,.64,1);">
@@ -184,7 +185,8 @@
     }
 
     function getCsrf() {
-        return getCookie('csrftoken') || (document.querySelector('[name=csrfmiddlewaretoken]') ? document.querySelector('[name=csrfmiddlewaretoken]').value : '');
+        const inp = document.querySelector('[name=csrfmiddlewaretoken]');
+        return (inp ? inp.value : '') || getCookie('csrftoken') || '';
     }
 
     function executeAction(target, type) {
@@ -207,28 +209,9 @@
 
     // Trigger check before download, view, print, email, whatsapp, export
     window.triggerEWayBillCheck = function(docId, docNumber, docType, actionTarget, actionType = 'download') {
-        // If already satisfied in session, perform action immediately!
-        if (window.isEWaySatisfied || window.satisfiedDocs.has(docId)) {
-            executeAction(actionTarget, actionType);
-            return;
-        }
-
-        currentDocId = docId;
-        currentActionTarget = actionTarget;
-        currentActionType = actionType;
-        selectedFile = null;
-
-        // Populate modal fields
-        document.getElementById('ewayDocBadge').textContent = docType || 'Invoice';
-        document.getElementById('ewayDocNumber').textContent = (docType || 'Document') + ' #' + docNumber;
-        document.getElementById('ewayNumberInput').value = '';
-        document.getElementById('ewayDateInput').value = '';
-        clearSelectedEWayFile();
-        showError('');
-
-        const modal = document.getElementById('ewayUploadModal');
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
+        // E-Way Bill verification gate skipped for now — perform action immediately
+        executeAction(actionTarget, actionType);
+        return;
     };
 
     // Direct trigger to open modal explicitly for uploading / updating E-Way Bill
