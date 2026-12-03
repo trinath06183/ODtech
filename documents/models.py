@@ -191,6 +191,23 @@ class Document(TimeStampedModel):
         return bool((self.billing_name or '').strip() or (self.billing_address or '').strip() or (self.billing_gstin or '').strip())
 
     @property
+    def show_pricing(self):
+        if self.type != 'CHL':
+            return True
+        return bool(
+            (self.gross_subtotal and self.gross_subtotal > 0)
+            or (self.subtotal and self.subtotal > 0)
+            or (self.tax_total and self.tax_total > 0)
+            or (self.grand_total and self.grand_total > 0)
+        )
+
+    @property
+    def show_gst_in_print(self):
+        if self.type != 'CHL':
+            return bool(self.show_gst)
+        return bool(self.show_gst and self.tax_total and self.tax_total > 0)
+
+    @property
     def is_eway_bill_satisfied(self):
         """
         Returns True if:

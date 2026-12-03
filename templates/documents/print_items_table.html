@@ -18,27 +18,19 @@
             {% if doc.table_columns.unit or doc.table_columns is None %}
             <th class="text-center" style="width: 5%;">Unit</th>
             {% endif %}
-            {% if doc.type != 'CHL' %}
+            {% if doc.show_pricing %}
             {% if doc.table_columns.rate or doc.table_columns is None %}
             <th class="text-right" style="width: 10%;">Rate ({{ doc.currency_symbol }})</th>
             {% endif %}
-            {% endif %}
-            {% if doc.type != 'CHL' %}
             {% if doc.discount_type == 'individual' or doc.discount_type == 'individual_pct' %}
             <th class="text-right" style="width: {% if doc.discount_type == 'individual_pct' %}11%{% else %}8%{% endif %};">Discount</th>
             {% endif %}
-            {% endif %}
-            {% if doc.type != 'CHL' %}
-            {% if doc.show_gst and doc.table_columns.gst_percent != False %}
+            {% if doc.show_gst_in_print and doc.table_columns.gst_percent != False %}
             <th class="text-center" style="width: 5%;">GST %</th>
             {% endif %}
-            {% endif %}
-            {% if doc.type != 'CHL' %}
-            {% if doc.show_gst and doc.table_columns.gst_amt != False %}
+            {% if doc.show_gst_in_print and doc.table_columns.gst_amt != False %}
             <th class="text-right" style="width: 10%;">GST Amt</th>
             {% endif %}
-            {% endif %}
-            {% if doc.type != 'CHL' %}
             {% if doc.table_columns.total or doc.table_columns is None %}
             <th class="text-right" style="width: 12%;">Total ({{ doc.currency_symbol }})</th>
             {% endif %}
@@ -71,12 +63,10 @@
             {% if doc.table_columns.unit or doc.table_columns is None %}
             <td class="text-center" style="vertical-align: top;">{{ item.unit|default:item.product.unit|default:"EA" }}</td>
             {% endif %}
-            {% if doc.type != 'CHL' %}
+            {% if doc.show_pricing %}
             {% if doc.table_columns.rate or doc.table_columns is None %}
             <td class="text-right" style="vertical-align: top; text-align: right;">{{ doc.currency_symbol }} {{ item.unit_price|indian_currency }}</td>
             {% endif %}
-            {% endif %}
-            {% if doc.type != 'CHL' %}
             {% if doc.discount_type == 'individual' or doc.discount_type == 'individual_pct' %}
             <td class="text-right" style="vertical-align: top; text-align: right; white-space: nowrap;">
                 {% if item.discount and item.discount > 0 %}
@@ -92,20 +82,14 @@
                 {% endif %}
             </td>
             {% endif %}
-            {% endif %}
-            {% if doc.type != 'CHL' %}
-            {% if doc.show_gst and doc.table_columns.gst_percent != False %}
+            {% if doc.show_gst_in_print and doc.table_columns.gst_percent != False %}
             <td class="text-center" style="vertical-align: top;">{{ item.tax_rate|floatformat:0 }}%</td>
             {% endif %}
-            {% endif %}
-            {% if doc.type != 'CHL' %}
-            {% if doc.show_gst and doc.table_columns.gst_amt != False %}
+            {% if doc.show_gst_in_print and doc.table_columns.gst_amt != False %}
             <td class="text-right" style="vertical-align: top; text-align: right;">{{ doc.currency_symbol }} {{ item.tax_amount|indian_currency }}</td>
             {% endif %}
-            {% endif %}
-            {% if doc.type != 'CHL' %}
             {% if doc.table_columns.total or doc.table_columns is None %}
-            <td class="text-right" style="vertical-align: top; text-align: right; font-weight: bold;">{% if doc.show_gst %}{{ doc.currency_symbol }} {{ item.total|indian_currency }}{% else %}{{ doc.currency_symbol }} {{ item.base_amount|indian_currency }}{% endif %}</td>
+            <td class="text-right" style="vertical-align: top; text-align: right; font-weight: bold;">{% if doc.show_gst_in_print %}{{ doc.currency_symbol }} {{ item.total|indian_currency }}{% else %}{{ doc.currency_symbol }} {{ item.base_amount|indian_currency }}{% endif %}</td>
             {% endif %}
             {% endif %}
         </tr>
@@ -115,8 +99,9 @@
         </tr>
         {% endfor %}
     </tbody>
+    {% if doc.show_pricing %}
     <tfoot style="display: table-row-group;">
-        {% if doc.show_gst %}
+        {% if doc.show_gst_in_print %}
         <tr class="bg-red bold text-right">
             <td></td>
             {% if doc.table_columns.item_name or doc.table_columns is None %}<td></td>{% endif %}
@@ -124,13 +109,11 @@
             {% if doc.type == 'INV' or doc.type == 'PRO' or doc.table_columns.hsn_code or doc.table_columns is None %}<td></td>{% endif %}
             {% if doc.table_columns.qty or doc.table_columns is None %}<td></td>{% endif %}
             {% if doc.table_columns.unit or doc.table_columns is None %}<td></td>{% endif %}
-            {% if doc.type != 'CHL' %}
             {% if doc.table_columns.rate or doc.table_columns is None %}<td></td>{% endif %}
             {% if doc.discount_type == 'individual' or doc.discount_type == 'individual_pct' %}<td></td>{% endif %}
-            {% if doc.show_gst and doc.table_columns.gst_percent != False %}<td></td>{% endif %}
-            {% if doc.show_gst and doc.table_columns.gst_amt != False %}<td style="font-weight: bold;">Taxable Sub Total</td>{% endif %}
+            {% if doc.show_gst_in_print and doc.table_columns.gst_percent != False %}<td></td>{% endif %}
+            {% if doc.show_gst_in_print and doc.table_columns.gst_amt != False %}<td style="font-weight: bold;">Taxable Sub Total</td>{% endif %}
             {% if doc.table_columns.total or doc.table_columns is None %}<td style="text-align: right; padding-right: 5px; font-weight: bold;">{{ doc.currency_symbol }} {{ doc.grand_total|indian_currency }}</td>{% endif %}
-            {% endif %}
         </tr>
         {% else %}
         <tr class="bg-red bold text-right">
@@ -140,12 +123,11 @@
             {% if doc.table_columns.hsn_code or doc.table_columns is None %}<td></td>{% endif %}
             {% if doc.table_columns.qty or doc.table_columns is None %}<td></td>{% endif %}
             {% if doc.table_columns.unit or doc.table_columns is None %}<td></td>{% endif %}
-            {% if doc.type != 'CHL' %}
             {% if doc.table_columns.rate or doc.table_columns is None %}<td style="font-weight: bold;">Total</td>{% endif %}
             {% if doc.discount_type == 'individual' or doc.discount_type == 'individual_pct' %}<td></td>{% endif %}
             {% if doc.table_columns.total or doc.table_columns is None %}<td style="text-align: right; padding-right: 5px; font-weight: bold;">{{ doc.currency_symbol }} {{ doc.subtotal|indian_currency }}</td>{% endif %}
-            {% endif %}
         </tr>
         {% endif %}
     </tfoot>
+    {% endif %}
 </table>
