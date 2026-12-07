@@ -956,6 +956,14 @@ class DocumentBundleService:
                 gstin=contact_dict.get('gstin') or None,
                 pan=contact_dict.get('pan') or None,
             )
+        elif contact and contact_dict:
+            updated_contact_fields = []
+            for field in ('email', 'phone', 'address', 'gstin', 'pan'):
+                if not getattr(contact, field) and contact_dict.get(field):
+                    setattr(contact, field, contact_dict[field])
+                    updated_contact_fields.append(field)
+            if updated_contact_fields:
+                contact.save(update_fields=updated_contact_fields)
 
         if not contact:
             raise ValueError("Could not create or resolve contact for this document.")
@@ -1024,9 +1032,10 @@ class DocumentBundleService:
             if not prod and name:
                 prod = Product.objects.filter(name__iexact=name).first()
             if not prod:
+                import uuid
                 prod = Product.objects.create(
                     name=name or 'Imported Product',
-                    sku=sku or f"SKU-{timezone.now().strftime('%Y%m%d%H%M%S')}",
+                    sku=sku or f"SKU-{uuid.uuid4().hex[:10].upper()}",
                     selling_price=Decimal(str(it.get('unit_price', '0.00'))),
                     unit=it.get('unit', 'EA'),
                     tax_rate=Decimal(str(it.get('tax_rate', '18.00'))),

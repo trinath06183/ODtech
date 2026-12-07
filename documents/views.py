@@ -29,31 +29,13 @@ from django.views.decorators.csrf import csrf_exempt
 
 @require_permission('DOCUMENTS', 'read')
 def export_document_bundle_view(request, document_id):
-    """Export a document as a .oddoc bundle (zip containing JSON + meta)."""
+    """Export a document as a .oddoc bundle (zip containing full document.json)."""
     import json as _json
-    doc = get_object_or_404(Document, id=document_id)
-    items = list(doc.items.values(
-        'id', 'name', 'description', 'quantity', 'unit', 'unit_price',
-        'tax_rate', 'discount', 'total'
-    ))
-    payload = {
-        'version': '1.0',
-        'exported_at': doc.updated_at.isoformat() if doc.updated_at else '',
-        'document': {
-            'type': doc.type,
-            'number': doc.number,
-            'date': str(doc.date),
-            'status': doc.status,
-            'currency': doc.currency,
-            'subtotal': str(doc.subtotal),
-            'tax_total': str(doc.tax_total),
-            'grand_total': str(doc.grand_total),
-            'terms_and_conditions': doc.terms_and_conditions or '',
-            'contact_name': doc.contact.name if doc.contact else '',
-            'items': items,
-        }
-    }
     from django.core.serializers.json import DjangoJSONEncoder
+    from .services import DocumentBundleService
+
+    doc = get_object_or_404(Document, id=document_id)
+    payload = DocumentBundleService.export_document_bundle(doc.id)
     json_bytes = _json.dumps(payload, indent=2, cls=DjangoJSONEncoder).encode('utf-8')
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
