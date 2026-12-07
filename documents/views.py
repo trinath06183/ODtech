@@ -67,24 +67,42 @@ def export_document_bundle_view(request, document_id):
 
 @require_permission('DOCUMENTS', 'write')
 def import_document_bundle_view(request):
-    """Import a .oddoc bundle file and show the contained document data."""
+    """Import a .oddoc bundle file (ZIP or JSON) and save the document to the database."""
     import json as _json
     if request.method != 'POST':
-        return render(request, 'documents/document_list.html', {})
+        return redirect('document_list')
 
-    uploaded = request.FILES.get('bundle_file')
+    uploaded = request.FILES.get('oddoc_file') or request.FILES.get('bundle_file')
     if not uploaded:
         messages.error(request, 'No file uploaded.')
         return redirect('document_list')
 
     try:
-        buf = io.BytesIO(uploaded.read())
-        with zipfile.ZipFile(buf, 'r') as zf:
-            with zf.open('document.json') as jf:
-                payload = _json.load(jf)
-        messages.success(request, f"Bundle imported: {payload['document'].get('number', 'N/A')}")
+        raw_bytes = uploaded.read()
+        buf = io.BytesIO(raw_bytes)
+        if zipfile.is_zipfile(buf):
+            buf.seek(0)
+            with zipfile.ZipFile(buf, 'r') as zf:
+                with zf.open('document.json') as jf:
+                    payload = _json.load(jf)
+        else:
+            payload = _json.loads(raw_bytes.decode('utf-8'))
+
+        # Normalize payloads exported from the simplified ZIP format
+        if isinstance(payload, dict) and isinstance(payload.get('document'), dict):
+            if 'items' not in payload and 'items' in payload['document']:
+                payload['items'] = payload['document'].get('items', [])
+            if 'contact' not in payload and payload['document'].get('contact_name'):
+                payload['contact'] = {'name': payload['document']['contact_name']}
+
+        from .services import DocumentBundleService
+        doc, created = DocumentBundleService.import_document_bundle(payload)
+        action_label = 'imported' if created else 'updated'
+        messages.success(request, f"Document {doc.number} {action_label} successfully!")
     except Exception as e:
-        messages.error(request, f'Failed to read bundle: {e}')
+        messages.error(request, f'Failed to import bundle: {e}')
+
+    return redirect('document_list')
 
 
 def attach_linked_documents(documents):
