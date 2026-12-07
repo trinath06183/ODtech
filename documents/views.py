@@ -53,7 +53,8 @@ def export_document_bundle_view(request, document_id):
             'items': items,
         }
     }
-    json_bytes = _json.dumps(payload, indent=2).encode('utf-8')
+    from django.core.serializers.json import DjangoJSONEncoder
+    json_bytes = _json.dumps(payload, indent=2, cls=DjangoJSONEncoder).encode('utf-8')
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
         zf.writestr('document.json', json_bytes)
