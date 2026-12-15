@@ -1632,11 +1632,21 @@ def document_form(request, doc=None, default_type='QTN'):
 
                     rate = float(prod.selling_price_ex_gst) if prod.selling_price_ex_gst else 0.0
                     tax = float(prod.gst_percentage) if prod.gst_percentage else 18.0
+
+                    desc_parts = []
+                    mm = (prod.make_or_model or '').strip()
+                    pdesc = (prod.description or '').strip()
+                    if mm and mm != '-':
+                        desc_parts.append(mm)
+                    if pdesc and pdesc != '-':
+                        if not desc_parts or desc_parts[0].lower() not in pdesc.lower():
+                            desc_parts.append(pdesc)
+                    combined_desc = '\n'.join(desc_parts)
                     
                     existing_items.append({
                         'product_id': '',
                         'name': prod.item_name,
-                        'description': prod.description or '',
+                        'description': combined_desc,
                         'part_number': '',
                         'qty': qty,
                         'unit': prod.uom or 'Pcs',

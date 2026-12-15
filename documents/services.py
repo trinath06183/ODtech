@@ -742,7 +742,8 @@ class DocumentService:
                 used_tp_ids = set()
                 for idx, doc_item in enumerate(doc_items, start=1):
                     rate = to_decimal(doc_item.unit_price or 0)
-                    if rate <= 0:
+                    doc_desc = (doc_item.description or '').strip()
+                    if rate <= 0 and not doc_desc:
                         continue
 
                     item_name = (doc_item.name or (doc_item.product.name if doc_item.product else '')).strip().lower()
@@ -769,24 +770,33 @@ class DocumentService:
                         continue
 
                     used_tp_ids.add(matched_tp.id)
-                    gst_pct = to_decimal(doc_item.tax_rate) if document.show_gst else to_decimal(matched_tp.gst_percentage or 18)
-                    selling_inc = (rate * (Decimal('1.00') + gst_pct / Decimal('100.00'))).quantize(
-                        Decimal('0.01'), rounding=ROUND_HALF_UP
-                    )
+                    tp_update_fields = []
+                    doc_desc = (doc_item.description or '').strip()
+                    if doc_desc and not (matched_tp.description or '').strip():
+                        matched_tp.description = doc_desc
+                        tp_update_fields.append('description')
 
-                    if (
-                        to_decimal(matched_tp.selling_price_ex_gst) != rate
-                        or (document.show_gst and to_decimal(matched_tp.gst_percentage) != gst_pct)
-                        or to_decimal(matched_tp.selling_price_inc_gst) != selling_inc
-                    ):
-                        matched_tp.selling_price_ex_gst = rate
-                        if document.show_gst:
-                            matched_tp.gst_percentage = gst_pct
-                        matched_tp.selling_price_inc_gst = selling_inc
+                    if rate > 0:
+                        gst_pct = to_decimal(doc_item.tax_rate) if document.show_gst else to_decimal(matched_tp.gst_percentage or 18)
+                        selling_inc = (rate * (Decimal('1.00') + gst_pct / Decimal('100.00'))).quantize(
+                            Decimal('0.01'), rounding=ROUND_HALF_UP
+                        )
+
+                        if (
+                            to_decimal(matched_tp.selling_price_ex_gst) != rate
+                            or (document.show_gst and to_decimal(matched_tp.gst_percentage) != gst_pct)
+                            or to_decimal(matched_tp.selling_price_inc_gst) != selling_inc
+                        ):
+                            matched_tp.selling_price_ex_gst = rate
+                            if document.show_gst:
+                                matched_tp.gst_percentage = gst_pct
+                            matched_tp.selling_price_inc_gst = selling_inc
+                            tp_update_fields.extend(['selling_price_ex_gst', 'gst_percentage', 'selling_price_inc_gst'])
+
+                    if tp_update_fields:
+                        tp_update_fields.append('updated_at')
                         matched_tp._skip_doc_sync = True
-                        matched_tp.save(update_fields=[
-                            'selling_price_ex_gst', 'gst_percentage', 'selling_price_inc_gst', 'updated_at'
-                        ])
+                        matched_tp.save(update_fields=list(dict.fromkeys(tp_update_fields)))
         except Exception:
             pass
 
@@ -798,7 +808,19 @@ class DocumentService:
         """
         try:
             rate = to_decimal(tracker_product.selling_price_ex_gst or 0)
-            if rate <= 0 or not tracker_product.order_id:
+            mm = (tracker_product.make_or_model or '').strip()
+            pdesc = (tracker_product.description or '').strip()
+            desc_parts = []
+            if mm and mm != '-':
+                desc_parts.append(mm)
+            if pdesc and pdesc != '-':
+                if not desc_parts or desc_parts[0].lower() not in pdesc.lower():
+                    desc_parts.append(pdesc)
+            combined_desc = '\n'.join(desc_parts)
+
+            if rate <= 0 and not combined_desc:
+                return
+            if not tracker_product.order_id:
                 return
 
             from tracker.models import Order as TrackerOrder
@@ -856,32 +878,44 @@ class DocumentService:
 
                 doc_changed = False
                 for it in targets:
-                    new_tax_rate = gst_pct if doc.show_gst else to_decimal(it.tax_rate or 0)
-                    new_discount = to_decimal(it.discount or 0)
-                    if doc.discount_type == 'percentage' and to_decimal(doc.discount_value or 0) > 0:
-                        new_discount = money(to_decimal(it.quantity) * rate * to_decimal(doc.discount_value) / Decimal('100.00'))
+                    item_update_fields = []
 
-                    line = TaxService.calculate_line(
-                        it.quantity,
-                        rate,
-                        new_tax_rate if doc.show_gst else 0,
-                        new_discount,
-                    )
+                    # Sync blank description from Make/Model + Description
+                    if combined_desc and not (it.description or '').strip():
+                        it.description = combined_desc
+                        item_update_fields.append('description')
 
-                    if (
-                        to_decimal(it.unit_price) != rate
-                        or to_decimal(it.tax_rate) != new_tax_rate
-                        or to_decimal(it.discount) != new_discount
-                        or to_decimal(it.tax_amount) != line['tax_amount']
-                        or to_decimal(it.total) != line['total']
-                    ):
-                        it.unit_price = rate
-                        it.tax_rate = new_tax_rate
-                        it.discount = new_discount
-                        it.tax_amount = line['tax_amount']
-                        it.total = line['total']
-                        it.save(update_fields=['unit_price', 'tax_rate', 'discount', 'tax_amount', 'total'])
-                        doc_changed = True
+                    if rate > 0:
+                        new_tax_rate = gst_pct if doc.show_gst else to_decimal(it.tax_rate or 0)
+                        new_discount = to_decimal(it.discount or 0)
+                        if doc.discount_type == 'percentage' and to_decimal(doc.discount_value or 0) > 0:
+                            new_discount = money(to_decimal(it.quantity) * rate * to_decimal(doc.discount_value) / Decimal('100.00'))
+
+                        line = TaxService.calculate_line(
+                            it.quantity,
+                            rate,
+                            new_tax_rate if doc.show_gst else 0,
+                            new_discount,
+                        )
+
+                        if (
+                            to_decimal(it.unit_price) != rate
+                            or to_decimal(it.tax_rate) != new_tax_rate
+                            or to_decimal(it.discount) != new_discount
+                            or to_decimal(it.tax_amount) != line['tax_amount']
+                            or to_decimal(it.total) != line['total']
+                        ):
+                            it.unit_price = rate
+                            it.tax_rate = new_tax_rate
+                            it.discount = new_discount
+                            it.tax_amount = line['tax_amount']
+                            it.total = line['total']
+                            item_update_fields.extend(['unit_price', 'tax_rate', 'discount', 'tax_amount', 'total'])
+
+                    if item_update_fields:
+                        it.save(update_fields=list(dict.fromkeys(item_update_fields)))
+                        if any(f in item_update_fields for f in ('unit_price', 'tax_rate', 'discount', 'tax_amount', 'total')):
+                            doc_changed = True
 
                 if doc_changed:
                     all_items = list(doc.items.all())

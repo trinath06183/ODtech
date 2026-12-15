@@ -122,7 +122,7 @@ def sync_product_price_to_linked_documents(sender, instance, created, **kwargs):
     if getattr(instance, '_skip_doc_sync', False):
         return
     update_fields = kwargs.get('update_fields')
-    if update_fields is not None and not ({'selling_price_ex_gst', 'gst_percentage', 'selling_price_inc_gst'} & set(update_fields)):
+    if update_fields is not None and not ({'selling_price_ex_gst', 'gst_percentage', 'selling_price_inc_gst', 'make_or_model', 'description'} & set(update_fields)):
         return
     try:
         from documents.services import DocumentService
