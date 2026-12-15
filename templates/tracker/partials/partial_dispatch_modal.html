@@ -145,9 +145,6 @@ window.closePartialDispatchModal = function() {
     }
 };
 
-function openPartialDispatchModal() { window.openPartialDispatchModal(); }
-function closePartialDispatchModal() { window.closePartialDispatchModal(); }
-
 function toggleAllDispatchItems(check) {
     document.querySelectorAll('.dispatch-product-checkbox').forEach(cb => cb.checked = check);
     updateDispatchSummary();
