@@ -684,6 +684,219 @@ class DocumentService:
         document.grand_total = totals["grand_total"]
         document.save(update_fields=["subtotal", "tax_total", "grand_total", "updated_at"])
 
+        DocumentService.sync_document_prices_to_tracker(document)
+
+    @staticmethod
+    def _get_linked_tracker_orders(document):
+        from tracker.models import Order as TrackerOrder
+        from core.models import DocumentLink
+        from django.contrib.contenttypes.models import ContentType
+        from django.db.models import Q
+
+        orders_by_id = {}
+        try:
+            doc_ct = ContentType.objects.get_for_model(Document)
+            order_ct = ContentType.objects.get_for_model(TrackerOrder)
+            links = DocumentLink.objects.filter(
+                (Q(source_type=order_ct) & Q(target_type=doc_ct, target_id=str(document.id))) |
+                (Q(target_type=order_ct) & Q(source_type=doc_ct, source_id=str(document.id)))
+            ).exclude(link_type='excluded')
+            for lk in links:
+                ord_id = lk.source_id if lk.source_type == order_ct else lk.target_id
+                matched = TrackerOrder.objects.filter(id=ord_id).first()
+                if matched:
+                    orders_by_id[str(matched.id)] = matched
+        except Exception:
+            pass
+
+        try:
+            fallback_order = document.tracker_order
+            if fallback_order:
+                orders_by_id[str(fallback_order.id)] = fallback_order
+        except Exception:
+            pass
+
+        return list(orders_by_id.values())
+
+    @staticmethod
+    def sync_document_prices_to_tracker(document):
+        """
+        Sync filled unit_price (and GST %) from DocumentItem -> linked Tracker Product(s)
+        whenever a document is saved. Only syncs items with unit_price > 0.
+        """
+        from decimal import ROUND_HALF_UP
+        try:
+            orders = DocumentService._get_linked_tracker_orders(document)
+            if not orders:
+                return
+
+            doc_items = list(document.items.select_related('product').all().order_by('id'))
+            if not doc_items:
+                return
+
+            for order in orders:
+                tracker_products = list(order.products.all().order_by('sl_no', 'id'))
+                if not tracker_products:
+                    continue
+
+                used_tp_ids = set()
+                for idx, doc_item in enumerate(doc_items, start=1):
+                    rate = to_decimal(doc_item.unit_price or 0)
+                    if rate <= 0:
+                        continue
+
+                    item_name = (doc_item.name or (doc_item.product.name if doc_item.product else '')).strip().lower()
+                    if not item_name:
+                        continue
+
+                    # Prefer exact name + sl_no match, otherwise first unused exact name match
+                    matched_tp = None
+                    for tp in tracker_products:
+                        if tp.id in used_tp_ids:
+                            continue
+                        if (tp.item_name or '').strip().lower() == item_name and tp.sl_no == idx:
+                            matched_tp = tp
+                            break
+                    if not matched_tp:
+                        for tp in tracker_products:
+                            if tp.id in used_tp_ids:
+                                continue
+                            if (tp.item_name or '').strip().lower() == item_name:
+                                matched_tp = tp
+                                break
+
+                    if not matched_tp:
+                        continue
+
+                    used_tp_ids.add(matched_tp.id)
+                    gst_pct = to_decimal(doc_item.tax_rate) if document.show_gst else to_decimal(matched_tp.gst_percentage or 18)
+                    selling_inc = (rate * (Decimal('1.00') + gst_pct / Decimal('100.00'))).quantize(
+                        Decimal('0.01'), rounding=ROUND_HALF_UP
+                    )
+
+                    if (
+                        to_decimal(matched_tp.selling_price_ex_gst) != rate
+                        or (document.show_gst and to_decimal(matched_tp.gst_percentage) != gst_pct)
+                        or to_decimal(matched_tp.selling_price_inc_gst) != selling_inc
+                    ):
+                        matched_tp.selling_price_ex_gst = rate
+                        if document.show_gst:
+                            matched_tp.gst_percentage = gst_pct
+                        matched_tp.selling_price_inc_gst = selling_inc
+                        matched_tp._skip_doc_sync = True
+                        matched_tp.save(update_fields=[
+                            'selling_price_ex_gst', 'gst_percentage', 'selling_price_inc_gst', 'updated_at'
+                        ])
+        except Exception:
+            pass
+
+    @staticmethod
+    def sync_tracker_product_price_to_documents(tracker_product):
+        """
+        Sync filled selling_price_ex_gst (and gst_percentage) from Tracker Product ->
+        matching DocumentItem(s) on all linked Documents, and recalculate document totals.
+        """
+        try:
+            rate = to_decimal(tracker_product.selling_price_ex_gst or 0)
+            if rate <= 0 or not tracker_product.order_id:
+                return
+
+            from tracker.models import Order as TrackerOrder
+            from core.models import DocumentLink
+            from django.contrib.contenttypes.models import ContentType
+            from django.db.models import Q
+
+            order = tracker_product.order
+            order_ct = ContentType.objects.get_for_model(TrackerOrder)
+            doc_ct = ContentType.objects.get_for_model(Document)
+
+            links = DocumentLink.objects.filter(
+                (Q(source_type=order_ct, source_id=str(order.id)) & Q(target_type=doc_ct)) |
+                (Q(target_type=order_ct, target_id=str(order.id)) & Q(source_type=doc_ct))
+            ).exclude(link_type='excluded')
+
+            doc_ids = set()
+            for lk in links:
+                did = lk.target_id if lk.source_type == order_ct else lk.source_id
+                try:
+                    doc_ids.add(int(did))
+                except (TypeError, ValueError):
+                    pass
+
+            linked_docs = list(
+                Document.objects.filter(
+                    Q(id__in=doc_ids) |
+                    Q(po_reference_number__iexact=order.order_number) |
+                    Q(number__iexact=order.order_number)
+                ).distinct()
+            )
+            if not linked_docs:
+                return
+
+            tp_name = (tracker_product.item_name or '').strip().lower()
+            if not tp_name:
+                return
+            gst_pct = to_decimal(tracker_product.gst_percentage or 0)
+
+            for doc in linked_docs:
+                doc_items = list(doc.items.select_related('product').all().order_by('id'))
+                if not doc_items:
+                    continue
+
+                # Match by exact name; if duplicates exist, prefer same sl_no position
+                matching_items = [
+                    (idx, it) for idx, it in enumerate(doc_items, start=1)
+                    if (it.name or (it.product.name if it.product else '')).strip().lower() == tp_name
+                ]
+                if not matching_items:
+                    continue
+
+                pos_match = [it for idx, it in matching_items if idx == tracker_product.sl_no]
+                targets = pos_match if pos_match else [it for _, it in matching_items]
+
+                doc_changed = False
+                for it in targets:
+                    new_tax_rate = gst_pct if doc.show_gst else to_decimal(it.tax_rate or 0)
+                    new_discount = to_decimal(it.discount or 0)
+                    if doc.discount_type == 'percentage' and to_decimal(doc.discount_value or 0) > 0:
+                        new_discount = money(to_decimal(it.quantity) * rate * to_decimal(doc.discount_value) / Decimal('100.00'))
+
+                    line = TaxService.calculate_line(
+                        it.quantity,
+                        rate,
+                        new_tax_rate if doc.show_gst else 0,
+                        new_discount,
+                    )
+
+                    if (
+                        to_decimal(it.unit_price) != rate
+                        or to_decimal(it.tax_rate) != new_tax_rate
+                        or to_decimal(it.discount) != new_discount
+                        or to_decimal(it.tax_amount) != line['tax_amount']
+                        or to_decimal(it.total) != line['total']
+                    ):
+                        it.unit_price = rate
+                        it.tax_rate = new_tax_rate
+                        it.discount = new_discount
+                        it.tax_amount = line['tax_amount']
+                        it.total = line['total']
+                        it.save(update_fields=['unit_price', 'tax_rate', 'discount', 'tax_amount', 'total'])
+                        doc_changed = True
+
+                if doc_changed:
+                    all_items = list(doc.items.all())
+                    sub = sum(
+                        (to_decimal(x.quantity) * to_decimal(x.unit_price) - to_decimal(x.discount))
+                        for x in all_items
+                    )
+                    tax = sum(to_decimal(x.tax_amount) for x in all_items) if doc.show_gst else Decimal('0.00')
+                    doc.subtotal = money(sub)
+                    doc.tax_total = money(tax)
+                    doc.grand_total = money(sub + tax)
+                    doc.save(update_fields=['subtotal', 'tax_total', 'grand_total', 'updated_at'])
+        except Exception:
+            pass
+
     @staticmethod
     @transaction.atomic
     def convert_document(source_doc_id, target_type):

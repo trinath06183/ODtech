@@ -115,3 +115,18 @@ def check_backup_age_on_login(sender, user, request, **kwargs):
         except Exception:
             pass
 
+
+@receiver(post_save, sender=Product)
+def sync_product_price_to_linked_documents(sender, instance, created, **kwargs):
+    """Sync selling_price_ex_gst & gst_percentage from Tracker Product to linked Commercial Documents."""
+    if getattr(instance, '_skip_doc_sync', False):
+        return
+    update_fields = kwargs.get('update_fields')
+    if update_fields is not None and not ({'selling_price_ex_gst', 'gst_percentage', 'selling_price_inc_gst'} & set(update_fields)):
+        return
+    try:
+        from documents.services import DocumentService
+        DocumentService.sync_tracker_product_price_to_documents(instance)
+    except Exception:
+        pass
+
