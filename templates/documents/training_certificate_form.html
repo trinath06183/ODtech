@@ -1,0 +1,331 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load document_filters %}
+
+{% block header %}Training Certificate – {{ doc.number }}{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto mb-10 px-4">
+
+    <!-- ── Top Action & Navigation Bar ────────────────────────────────────────── -->
+    <div class="bg-white dark:bg-gray-800 p-5 rounded-2xl flex flex-wrap items-center justify-between gap-4 shadow-sm border border-slate-200 dark:border-gray-700 mb-6">
+        <div class="flex items-center gap-3">
+            <a href="{% url 'document_preview' doc.id %}"
+               class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-gray-700 hover:bg-slate-200 dark:hover:bg-gray-600 text-slate-800 dark:text-gray-100 font-bold transition-all border border-slate-300 dark:border-gray-600 text-xs shadow-xs cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+                </svg>
+                Back to Document
+            </a>
+            <div>
+                <h1 class="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+                    Training Certificate Generator
+                </h1>
+                <div class="text-xs text-slate-500 dark:text-gray-400 mt-0.5">
+                    Doc: <strong class="text-slate-700 dark:text-gray-200">{{ doc.number }}</strong> &nbsp;|&nbsp;
+                    Cert No: <strong class="text-teal-600 dark:text-teal-400 font-mono">{% if cert %}{{ cert.certificate_number }}{% else %}{{ default_cert_number }}{% endif %}</strong> &nbsp;|&nbsp;
+                    Customer: <strong class="text-slate-700 dark:text-gray-200">{{ doc.contact.name }}</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Error alert -->
+    <div id="page_error" class="hidden mb-6 p-4 rounded-xl bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300 font-semibold"></div>
+
+    <!-- ── Main 2-Column Form ────────────────────────────────────────────────── -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- LEFT COLUMN: General & Training Details (5 cols) -->
+        <div class="lg:col-span-5 flex flex-col gap-5">
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-gray-700">
+                <h2 class="text-sm font-bold uppercase tracking-wider text-slate-800 dark:text-white border-b border-slate-200 dark:border-gray-700 pb-3 mb-4 flex items-center gap-2">
+                    <svg class="w-4 h-4 text-teal-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z"/></svg>
+                    Training &amp; Site Details
+                </h2>
+
+                <div class="space-y-4 text-xs">
+                    <!-- Certificate Number -->
+                    <div>
+                        <label for="tc_custom_cert_number" class="block font-semibold text-slate-700 dark:text-gray-300 mb-1">
+                            Certificate Number
+                        </label>
+                        <input type="text" id="tc_custom_cert_number"
+                               placeholder="e.g. OD-TC-26-09-381-001"
+                               value="{% if cert and cert.custom_certificate_number %}{{ cert.custom_certificate_number }}{% elif cert %}{{ cert.certificate_number }}{% else %}{{ default_cert_number }}{% endif %}"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white text-xs font-mono font-bold focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                        <p class="text-[10px] text-slate-400 mt-0.5">Format: <code>OD-TC-(Invoice Number)-001</code>. Automatically generated or can be customized.</p>
+                    </div>
+
+                    <!-- Date of Training -->
+                    <div>
+                        <label for="tc_date" class="block font-semibold text-slate-700 dark:text-gray-300 mb-1">
+                            Date of Training <span class="text-red-500">*</span>
+                        </label>
+                        <input type="date" id="tc_date"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                               value="{% if cert and cert.date_of_training %}{{ cert.date_of_training|date:'Y-m-d' }}{% elif install_cert and install_cert.date_of_installation %}{{ install_cert.date_of_installation|date:'Y-m-d' }}{% else %}{{ doc.date|date:'Y-m-d' }}{% endif %}">
+                    </div>
+
+                    <!-- Trained By -->
+                    <div>
+                        <label for="tc_trained_by" class="block font-semibold text-slate-700 dark:text-gray-300 mb-1">
+                            Trained By (Trainer Name) <span class="text-red-500">*</span>
+                        </label>
+                        <input type="text" id="tc_trained_by" placeholder="e.g. Rajesh Kumar Rout"
+                               value="{% if cert %}{{ cert.trained_by|default:'' }}{% elif install_cert %}{{ install_cert.installed_by|default:'' }}{% endif %}"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                    </div>
+
+                    <!-- Supervised / Verified By -->
+                    <div>
+                        <label for="tc_inspected_by" class="block font-semibold text-slate-700 dark:text-gray-300 mb-1">
+                            Supervised / Verified By
+                        </label>
+                        <input type="text" id="tc_inspected_by" placeholder="e.g. Susant Kumar Dash (or leave blank for N/A)"
+                               value="{% if cert %}{{ cert.inspected_by|default:'' }}{% elif install_cert %}{{ install_cert.inspected_by|default:'' }}{% endif %}"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                    </div>
+
+                    <!-- Place of Training -->
+                    <div>
+                        <label for="tc_place" class="block font-semibold text-slate-700 dark:text-gray-300 mb-1">
+                            Place of Training
+                        </label>
+                        <input type="text" id="tc_place"
+                               placeholder="{{ doc.place_of_supply|default:'e.g. Odisha' }}"
+                               value="{% if cert %}{{ cert.place_of_training|default:doc.place_of_supply|default:'' }}{% elif install_cert %}{{ install_cert.place_of_installation|default:doc.place_of_supply|default:'' }}{% else %}{{ doc.place_of_supply|default:'' }}{% endif %}"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                    </div>
+
+                    <!-- Project Name -->
+                    <div>
+                        <label for="tc_project_name" class="block font-semibold text-slate-700 dark:text-gray-300 mb-1">
+                            Project Name
+                        </label>
+                        <input type="text" id="tc_project_name"
+                               placeholder="e.g. KIIT Polytechnic Welding Lab (or leave blank for N/A)"
+                               value="{% if cert %}{{ cert.project_name|default:doc.project_name|default:'' }}{% elif install_cert %}{{ install_cert.project_name|default:doc.project_name|default:'' }}{% else %}{{ doc.project_name|default:'' }}{% endif %}"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                    </div>
+
+                    <!-- Site Address -->
+                    <div>
+                        <label for="tc_site_address" class="block font-semibold text-slate-700 dark:text-gray-300 mb-1">
+                            Site Address
+                        </label>
+                        <textarea id="tc_site_address" rows="3"
+                                  placeholder="e.g. Customer plant or training location address..."
+                                  class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none resize-none">{% if cert and cert.site_address %}{{ cert.site_address }}{% elif install_cert and install_cert.site_address %}{{ install_cert.site_address }}{% elif doc.site_address %}{{ doc.site_address }}{% endif %}</textarea>
+                    </div>
+
+                    <!-- Remarks -->
+                    <div>
+                        <label for="tc_remarks" class="block font-semibold text-slate-700 dark:text-gray-300 mb-1">
+                            Remarks / Notes (optional)
+                        </label>
+                        <textarea id="tc_remarks" rows="2"
+                                  placeholder="Any special notes or participant details..."
+                                  class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none resize-none">{{ cert.remarks|default:'' }}</textarea>
+                    </div>
+
+                    <!-- Header Company Contact Info (Editable) -->
+                    <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-gray-700/60 border border-slate-200 dark:border-gray-600 space-y-3">
+                        <div class="font-bold text-slate-800 dark:text-white text-xs flex items-center justify-between border-b border-slate-200 dark:border-gray-600 pb-2">
+                            <span class="flex items-center gap-1.5">
+                                <svg class="w-4 h-4 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg> Header Company Contact Info
+                            </span>
+                            <span class="text-[10px] text-slate-400 font-normal">Shown in top-right header</span>
+                        </div>
+                        <div>
+                            <label for="tc_company_contact" class="block font-semibold text-slate-600 dark:text-gray-300 mb-1">
+                                Contact Number
+                            </label>
+                            <input type="text" id="tc_company_contact"
+                                   placeholder="e.g. +91 9762346016"
+                                   value="{% if cert %}{{ cert.effective_company_contact }}{% elif install_cert %}{{ install_cert.effective_company_contact }}{% else %}{{ default_company_contact }}{% endif %}"
+                                   class="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label for="tc_company_email" class="block font-semibold text-slate-600 dark:text-gray-300 mb-1">
+                                Email ID
+                            </label>
+                            <input type="text" id="tc_company_email"
+                                   placeholder="e.g. sales@odtechsolutions.com"
+                                   value="{% if cert %}{{ cert.effective_company_email }}{% elif install_cert %}{{ install_cert.effective_company_email }}{% else %}{{ default_company_email }}{% endif %}"
+                                   class="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label for="tc_company_address" class="block font-semibold text-slate-600 dark:text-gray-300 mb-1">
+                                Header Address
+                            </label>
+                            <textarea id="tc_company_address" rows="2"
+                                      placeholder="e.g. Plot No. 478, Jaripada, Urali, Bhubaneswar - 754020"
+                                      class="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none resize-none">{% if cert %}{{ cert.effective_company_address }}{% elif install_cert %}{{ install_cert.effective_company_address }}{% else %}{{ default_company_address }}{% endif %}</textarea>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT COLUMN: Training Details & Scope (7 cols) -->
+        <div class="lg:col-span-7 flex flex-col gap-5">
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-gray-700 flex flex-col h-full">
+                <div class="flex items-center justify-between border-b border-slate-200 dark:border-gray-700 pb-3 mb-4">
+                    <div>
+                        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-2">
+                            <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+                            Training Detail : (Training Scope)
+                        </h2>
+                        <p class="text-[11px] text-slate-400 dark:text-gray-400 mt-0.5">
+                            Standard training checkpoints. Edit or customize each point as needed for this certificate.
+                        </p>
+                    </div>
+                    <button type="button" onclick="resetDefaultTrainingDetails()"
+                            class="px-3 py-1.5 rounded-lg bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300 hover:bg-teal-100 font-semibold text-xs border border-teal-200 dark:border-teal-800 transition-colors cursor-pointer">
+                        Reset to Standard
+                    </button>
+                </div>
+
+                <div class="flex-1 flex flex-col">
+                    <textarea id="tc_training_details"
+                              rows="16"
+                              class="w-full flex-1 p-4 rounded-xl border border-slate-300 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 text-xs font-mono leading-relaxed focus:ring-2 focus:ring-teal-500 focus:outline-none resize-y min-h-[360px]"
+                              placeholder="Enter training details...">{% if cert and cert.training_details %}{{ cert.training_details }}{% endif %}</textarea>
+                    <p class="text-[10px] text-slate-400 mt-2">
+                        Each line appears in the "Training Detail :" table on the printed certificate.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ── Bottom Action Bar ────────────────────────────────────────────────── -->
+    <div class="mt-6 flex items-center justify-end gap-3 bg-white dark:bg-gray-800 p-4 rounded-2xl border border-slate-200 dark:border-gray-700 shadow-sm">
+        <a href="{% url 'document_preview' doc.id %}"
+           class="px-5 py-2.5 rounded-xl text-slate-600 dark:text-gray-300 hover:bg-slate-100 dark:hover:bg-gray-700 font-semibold text-xs transition-colors">
+            Cancel
+        </a>
+        <button type="button" onclick="submitTrainingCert('print')"
+                id="page_btn_print"
+                class="px-5 py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl text-xs transition-all flex items-center gap-2 cursor-pointer shadow-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+            </svg>
+            <span id="page_btn_print_text">Save &amp; Print</span>
+        </button>
+        <button type="button" onclick="submitTrainingCert('pdf')"
+                id="page_btn_pdf"
+                class="px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl text-xs transition-all flex items-center gap-2 cursor-pointer shadow-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+            </svg>
+            <span id="page_btn_pdf_text">Save &amp; Download PDF</span>
+        </button>
+    </div>
+
+</div>
+
+<script>
+const TC_SAVE_URL  = "{% url 'save_training_certificate' doc.id %}";
+const TC_PRINT_URL = "{% url 'print_training_certificate' doc.id %}?print=1";
+const TC_PDF_URL   = "{% url 'download_training_certificate' doc.id %}";
+
+const DEFAULT_TRAINING_DETAILS = `1. Equipment overview, components, controls, and standard operating procedures explained to designated personnel.
+2. Workplace safety precautions, PPE requirements, interlocks, and emergency stop procedures demonstrated.
+3. Hands-on operational training conducted for setup, parameter configuration, and normal running cycles.
+4. Routine care, basic troubleshooting, and preventive maintenance guidelines briefed and acknowledged.`;
+
+// Pre-populate with default if currently empty
+const tdEl = document.getElementById('tc_training_details');
+if (!tdEl.value.trim()) {
+    tdEl.value = DEFAULT_TRAINING_DETAILS;
+}
+
+function resetDefaultTrainingDetails() {
+    document.getElementById('tc_training_details').value = DEFAULT_TRAINING_DETAILS;
+}
+
+async function submitTrainingCert(action) {
+    const date            = document.getElementById('tc_date').value.trim();
+    const trainedBy       = document.getElementById('tc_trained_by').value.trim();
+    const inspectedBy     = document.getElementById('tc_inspected_by').value.trim();
+    const place           = document.getElementById('tc_place').value.trim();
+    const projectName     = document.getElementById('tc_project_name').value.trim();
+    const siteAddress     = document.getElementById('tc_site_address').value.trim();
+    const trainingDetails = document.getElementById('tc_training_details').value.trim();
+    const remarks         = document.getElementById('tc_remarks').value.trim();
+    const errBox          = document.getElementById('page_error');
+
+    if (!date || !trainedBy) {
+        errBox.textContent = 'Date of training and trainer name are required.';
+        errBox.classList.remove('hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+    }
+    errBox.classList.add('hidden');
+
+    const btnPrint = document.getElementById('page_btn_print');
+    const btnPdf   = document.getElementById('page_btn_pdf');
+    const txtPrint = document.getElementById('page_btn_print_text');
+    const txtPdf   = document.getElementById('page_btn_pdf_text');
+
+    function resetButtonLabels() {
+        if (btnPrint) { btnPrint.disabled = false; }
+        if (btnPdf)   { btnPdf.disabled = false; }
+        if (txtPrint) { txtPrint.textContent = 'Save & Print'; }
+        if (txtPdf)   { txtPdf.textContent = 'Save & Download PDF'; }
+    }
+
+    if (btnPrint) btnPrint.disabled = true;
+    if (btnPdf)   btnPdf.disabled   = true;
+    if (txtPrint && action === 'print') txtPrint.textContent = 'Saving…';
+    if (txtPdf && action === 'pdf') txtPdf.textContent = 'Saving…';
+
+    try {
+        const csrfToken = document.cookie.match(/(?:^|;\s*)odtech_bom_csrftoken=([^;]+)/)?.[1]
+            || "{{ csrf_token }}";
+        const resp = await fetch(TC_SAVE_URL, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken,
+            },
+            body: JSON.stringify({
+                date_of_training: date,
+                trained_by: trainedBy,
+                inspected_by: inspectedBy,
+                place_of_training: place,
+                project_name: projectName,
+                site_address: siteAddress,
+                training_details: trainingDetails,
+                remarks: remarks,
+                custom_certificate_number: document.getElementById('tc_custom_cert_number')?.value.trim() || '',
+                company_contact: document.getElementById('tc_company_contact')?.value.trim() || '',
+                company_email: document.getElementById('tc_company_email')?.value.trim() || '',
+                company_address: document.getElementById('tc_company_address')?.value.trim() || '',
+            }),
+        });
+        const data = await resp.json();
+        if (!data.success) {
+            errBox.textContent = data.error || 'Failed to save training certificate details.';
+            errBox.classList.remove('hidden');
+            resetButtonLabels();
+            return;
+        }
+        if (action === 'pdf') {
+            window.location.href = TC_PDF_URL;
+            setTimeout(resetButtonLabels, 2500);
+        } else {
+            window.open(TC_PRINT_URL, '_blank');
+            setTimeout(resetButtonLabels, 1000);
+        }
+    } catch (e) {
+        errBox.textContent = 'Network error. Please try again.';
+        errBox.classList.remove('hidden');
+        resetButtonLabels();
+    }
+}
+</script>
+{% endblock %}

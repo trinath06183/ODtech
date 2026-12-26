@@ -97,3 +97,16 @@ def get_installation_cert(doc):
         return doc.installation_certificate
     except Exception:
         return None
+
+
+@register.filter
+def get_training_cert(doc):
+    """
+    Safely retrieve doc.training_certificate without raising RelatedObjectDoesNotExist.
+    """
+    if not doc:
+        return None
+    try:
+        return doc.training_certificate
+    except Exception:
+        return None

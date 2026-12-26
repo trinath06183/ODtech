@@ -91,6 +91,12 @@ urlpatterns = [
     path('<int:document_id>/installation-certificate/pdf/', views.download_installation_certificate, name='download_installation_certificate'),
     path('<int:document_id>/installation-certificate/form/', views.form_installation_certificate, name='form_installation_certificate'),
 
+    # Training Certificate
+    path('api/<int:document_id>/save-training-certificate/', views.save_training_certificate, name='save_training_certificate'),
+    path('<int:document_id>/training-certificate/', views.print_training_certificate, name='print_training_certificate'),
+    path('<int:document_id>/training-certificate/pdf/', views.download_training_certificate, name='download_training_certificate'),
+    path('<int:document_id>/training-certificate/form/', views.form_training_certificate, name='form_training_certificate'),
+
     # Credit Note & Debit Note APIs
     path('api/customer/<int:contact_id>/unadjusted-notes/', views.api_customer_unadjusted_notes, name='api_customer_unadjusted_notes'),
     path('api/customer/<int:contact_id>/invoices/', views.api_customer_invoices, name='api_customer_invoices'),

@@ -8,7 +8,7 @@ from django.contrib import messages
 from django.core.paginator import Paginator
 from django.template.loader import render_to_string
 from django.db.models import Q, Sum, Count, F, DecimalField
-from .models import Document, DocumentItem, InstallationCertificate
+from .models import Document, DocumentItem, InstallationCertificate, TrainingCertificate
 from .services import DocumentService, PDFService, NumberingService
 from core.decorators import login_required, require_permission
 from inventory.models import Product
@@ -649,6 +649,12 @@ def document_preview(request, document_id):
     except Exception:
         pass
 
+    training_cert = None
+    try:
+        training_cert = doc.training_certificate
+    except Exception:
+        pass
+
     return render(request, 'documents/document_preview.html', {
         'doc': doc,
         'preview_html': preview_html,
@@ -669,6 +675,7 @@ def document_preview(request, document_id):
         'eway_from_pincode': eway_from_pincode,
         'eway_to_pincode': eway_to_pincode,
         'installation_cert': installation_cert,
+        'training_cert': training_cert,
     })
 
 
@@ -2607,6 +2614,189 @@ def form_installation_certificate(request, document_id):
     return render(request, 'documents/installation_certificate_form.html', {
         'doc': doc,
         'cert': cert,
+    })
+
+
+# ─── Training Certificate Views ──────────────────────────────────────────────
+
+@require_POST
+@require_permission('DOCUMENTS', 'read')
+def save_training_certificate(request, document_id):
+    """
+    Create or update the TrainingCertificate record for a document.
+    Returns JSON with the print URL on success.
+    """
+    doc = get_object_or_404(Document, id=document_id)
+    data = json.loads(request.body)
+
+    date_of_training = data.get('date_of_training', '')
+    trained_by = data.get('trained_by', '').strip()
+    inspected_by = data.get('inspected_by', '').strip()
+    place_of_training = data.get('place_of_training', '').strip()
+    project_name = data.get('project_name', '').strip()
+    site_address = data.get('site_address', '').strip()
+    training_details = data.get('training_details', '').strip()
+    remarks = data.get('remarks', '').strip()
+    custom_cert_number = data.get('custom_certificate_number', '').strip()
+    company_contact = data.get('company_contact', '').strip()
+    company_email = data.get('company_email', '').strip()
+    company_address = data.get('company_address', '').strip()
+
+    if not date_of_training or not trained_by:
+        return JsonResponse({'success': False, 'error': 'Date of training and trainer name are required.'}, status=400)
+
+    TrainingCertificate.objects.update_or_create(
+        document=doc,
+        defaults={
+            'date_of_training': date_of_training,
+            'trained_by': trained_by,
+            'inspected_by': inspected_by or None,
+            'place_of_training': place_of_training or None,
+            'project_name': project_name or None,
+            'site_address': site_address or None,
+            'training_details': training_details or None,
+            'remarks': remarks or None,
+            'custom_certificate_number': custom_cert_number or None,
+            'company_contact': company_contact or None,
+            'company_email': company_email or None,
+            'company_address': company_address or None,
+        }
+    )
+
+    from django.urls import reverse
+    return JsonResponse({
+        'success': True,
+        'print_url': reverse('print_training_certificate', args=[document_id]),
+        'pdf_url': reverse('download_training_certificate', args=[document_id]),
+    })
+
+
+@require_permission('DOCUMENTS', 'read')
+def print_training_certificate(request, document_id):
+    """
+    Render the training certificate as an HTML page (for browser print).
+    """
+    doc = get_object_or_404(
+        Document.objects.select_related('contact').prefetch_related('items__product'),
+        id=document_id,
+    )
+    try:
+        cert = doc.training_certificate
+    except TrainingCertificate.DoesNotExist:
+        return HttpResponse(
+            "<h2 style='font-family:sans-serif;color:#c00;padding:40px;'>No training certificate found for this document. "
+            "Please fill in the certificate details first.</h2>", status=404
+        )
+
+    install_cert = None
+    try:
+        install_cert = doc.installation_certificate
+    except InstallationCertificate.DoesNotExist:
+        pass
+
+    from documents.services import PDFService
+    from config.models import CompanyProfile
+    company = CompanyProfile.objects.first()
+
+    context = {
+        'doc': doc,
+        'cert': cert,
+        'install_cert': install_cert,
+        'company': company,
+        'is_pdf': False,
+        'header_address': getattr(company, 'header_address', '') or '',
+        'auto_print': bool(request.GET.get('print')),
+        **PDFService.asset_context(for_pdf=False),
+    }
+    return render(request, 'documents/training_certificate.html', context)
+
+
+@require_permission('DOCUMENTS', 'read')
+def download_training_certificate(request, document_id):
+    """
+    Generate and download the training certificate as a PDF.
+    """
+    import weasyprint
+
+    doc = get_object_or_404(
+        Document.objects.select_related('contact').prefetch_related('items__product'),
+        id=document_id,
+    )
+    try:
+        cert = doc.training_certificate
+    except TrainingCertificate.DoesNotExist:
+        return HttpResponse("No training certificate found.", status=404)
+
+    install_cert = None
+    try:
+        install_cert = doc.installation_certificate
+    except InstallationCertificate.DoesNotExist:
+        pass
+
+    from documents.services import PDFService
+    from config.models import CompanyProfile
+    company = CompanyProfile.objects.first()
+
+    context = {
+        'doc': doc,
+        'cert': cert,
+        'install_cert': install_cert,
+        'company': company,
+        'is_pdf': True,
+        'header_address': getattr(company, 'header_address', '') or '',
+        'auto_print': False,
+        **PDFService.asset_context(for_pdf=True),
+    }
+    html_string = render_to_string('documents/training_certificate.html', context, request=request)
+
+    try:
+        pdf_bytes = weasyprint.HTML(
+            string=html_string,
+            base_url=settings.BASE_DIR.as_uri() + "/",
+        ).write_pdf()
+        cert_num = getattr(cert, 'certificate_number', '') or f"OD-TC-{doc.number}-001"
+        safe_number = cert_num.replace('-', '_').replace('/', '_')
+        safe_contact = str(doc.contact.name).replace(' ', '_')
+        filename = f"TrainingCertificate_{safe_number}_{safe_contact}.pdf"
+        response = HttpResponse(pdf_bytes, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response
+    except Exception as e:
+        return HttpResponse(f"<p>PDF generation failed: {e}</p><p>Please use the browser print option instead.</p>", status=500)
+
+
+@require_permission('DOCUMENTS', 'read')
+def form_training_certificate(request, document_id):
+    """
+    Dedicated full-page form to view and edit Training Certificate details.
+    """
+    doc = get_object_or_404(
+        Document.objects.select_related('contact').prefetch_related('items__product'),
+        id=document_id,
+    )
+    cert = None
+    try:
+        cert = doc.training_certificate
+    except TrainingCertificate.DoesNotExist:
+        pass
+
+    install_cert = None
+    try:
+        install_cert = doc.installation_certificate
+    except InstallationCertificate.DoesNotExist:
+        pass
+
+    # Build default cert number preview when no TrainingCertificate exists yet
+    default_cert_number = TrainingCertificate(document=doc).certificate_number
+
+    return render(request, 'documents/training_certificate_form.html', {
+        'doc': doc,
+        'cert': cert,
+        'install_cert': install_cert,
+        'default_cert_number': default_cert_number,
+        'default_company_contact': TrainingCertificate.DEFAULT_COMPANY_CONTACT,
+        'default_company_email': TrainingCertificate.DEFAULT_COMPANY_EMAIL,
+        'default_company_address': TrainingCertificate.DEFAULT_COMPANY_ADDRESS,
     })
 
 

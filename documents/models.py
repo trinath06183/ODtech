@@ -788,6 +788,96 @@ class InstallationCertificate(models.Model):
         return f"Cert – {self.document.number} ({self.date_of_installation})"
 
 
+class TrainingCertificate(models.Model):
+    """
+    Stores the additional header information required for a Training Certificate.
+    The equipment & warranty rows are derived from DocumentItem records on the linked document.
+    """
+    TRAINING_STATUS_CHOICES = (
+        ('COMPLETED', 'Completed'),
+        ('PENDING', 'Pending Training'),
+        ('PARTIAL', 'Partially Given'),
+    )
+
+    document = models.OneToOneField(
+        Document,
+        on_delete=models.CASCADE,
+        related_name='training_certificate',
+        verbose_name='Source Document',
+    )
+
+    # General Information
+    date_of_training = models.DateField(verbose_name='Date of Training')
+    trained_by = models.CharField(max_length=255, verbose_name='Trained By (Trainer)')
+    inspected_by = models.CharField(max_length=255, blank=True, null=True, verbose_name='Supervised / Verified By')
+    place_of_training = models.CharField(max_length=255, blank=True, null=True, verbose_name='Place of Training')
+    project_name = models.CharField(max_length=255, blank=True, null=True, verbose_name='Project Name')
+    site_address = models.TextField(blank=True, null=True, verbose_name='Site Address')
+    training_details = models.TextField(blank=True, null=True, verbose_name='Training Details / Scope')
+    remarks = models.TextField(blank=True, null=True, verbose_name='Remarks / Notes')
+
+    # Custom Certificate Number & Header Contact Info
+    custom_certificate_number = models.CharField(max_length=100, blank=True, null=True, verbose_name='Certificate Number')
+    company_contact = models.CharField(max_length=100, blank=True, null=True, verbose_name='Company Contact Number')
+    company_email = models.CharField(max_length=150, blank=True, null=True, verbose_name='Company Email ID')
+    company_address = models.TextField(blank=True, null=True, verbose_name='Company Header Address')
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    DEFAULT_COMPANY_CONTACT = "+91 9762346016"
+    DEFAULT_COMPANY_EMAIL = "sales@odtechsolutions.com"
+    DEFAULT_COMPANY_ADDRESS = "Plot No. 478, Jaripada, Urali, Bhubaneswar - 754020"
+
+    DEFAULT_TRAINING_DETAILS = (
+        "1. Equipment overview, components, controls, and standard operating procedures explained to designated personnel.\n"
+        "2. Workplace safety precautions, PPE requirements, interlocks, and emergency stop procedures demonstrated.\n"
+        "3. Hands-on operational training conducted for setup, parameter configuration, and normal running cycles.\n"
+        "4. Routine care, basic troubleshooting, and preventive maintenance guidelines briefed and acknowledged."
+    )
+
+    @property
+    def certificate_number(self):
+        if self.custom_certificate_number and self.custom_certificate_number.strip():
+            return self.custom_certificate_number.strip()
+        num = self.document.number if self.document else ''
+        if not num:
+            return 'N/A'
+        import re
+        cleaned = re.sub(r'^(OD-)?(INV|CHL|QTN|PRO|PO|CRN|DBN)-', '', num, flags=re.IGNORECASE)
+        if cleaned.upper().startswith('OD-'):
+            cleaned = cleaned[3:]
+        return f"OD-TC-{cleaned}-001"
+
+    @property
+    def effective_company_contact(self):
+        return self.company_contact.strip() if self.company_contact and self.company_contact.strip() else self.DEFAULT_COMPANY_CONTACT
+
+    @property
+    def effective_company_email(self):
+        return self.company_email.strip() if self.company_email and self.company_email.strip() else self.DEFAULT_COMPANY_EMAIL
+
+    @property
+    def effective_company_address(self):
+        return self.company_address.strip() if self.company_address and self.company_address.strip() else self.DEFAULT_COMPANY_ADDRESS
+
+    @property
+    def effective_training_details(self):
+        return self.training_details if self.training_details else self.DEFAULT_TRAINING_DETAILS
+
+    @property
+    def training_details_lines(self):
+        text = self.effective_training_details
+        return [line.strip() for line in text.splitlines() if line.strip()]
+
+    class Meta:
+        verbose_name = 'Training Certificate'
+        verbose_name_plural = 'Training Certificates'
+
+    def __str__(self):
+        return f"Training Cert – {self.document.number} ({self.date_of_training})"
+
+
 class NoteAdjustment(TimeStampedModel):
     """
     Tracks the adjustment/allocation of a Credit Note (CRN) or Debit Note (DBN)

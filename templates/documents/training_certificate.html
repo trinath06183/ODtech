@@ -1,0 +1,680 @@
+{% load static %}
+{% load document_filters %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Training Certificate – {% if cert.certificate_number %}{{ cert.certificate_number }}{% else %}OD-TC-{{ doc.number|cut:"OD-INV-"|cut:"INV-"|cut:"OD-CHL-"|cut:"CHL-"|cut:"OD-" }}-001{% endif %}</title>
+    <style>
+        @page {
+            size: A4;
+            margin: 8mm 10mm 12mm 10mm;
+            @bottom-right {
+                content: "Page " counter(page) " of " counter(pages);
+                font-size: 8px;
+                color: #64748b;
+                font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+                font-weight: 600;
+            }
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            background: #ffffff;
+            font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            font-size: 9.5px;
+            color: #1e293b;
+            line-height: 1.45;
+        }
+
+        /* ── Simple Certificate Frame Border ── */
+        .cert-container {
+            width: 100%;
+            max-width: 100%;
+            margin: 0 auto;
+            background: #ffffff;
+            border: 2px solid #334155;
+            border-radius: 8px;
+            -webkit-box-decoration-break: clone;
+            box-decoration-break: clone;
+            padding: 12px 14px;
+            box-sizing: border-box;
+        }
+
+        /* ── Clean Header ── */
+        .clean-header {
+            width: 100%;
+            margin-bottom: 10px;
+        }
+        .clean-header-table {
+            width: 100%;
+            border-collapse: collapse;
+            border: none;
+        }
+        .clean-header-table td {
+            border: none;
+            padding: 0;
+            vertical-align: top;
+        }
+        .header-logo {
+            height: 40px;
+            object-fit: contain;
+            margin-bottom: 3px;
+        }
+        .header-company-name {
+            font-size: 16px;
+            font-weight: 800;
+            color: #0f172a;
+            letter-spacing: 0.02em;
+        }
+        .header-gst {
+            font-size: 9px;
+            color: #475569;
+            font-weight: 600;
+            margin-top: 1px;
+        }
+        .header-contact-block {
+            text-align: right;
+            font-size: 8.5px;
+            color: #64748b;
+            line-height: 1.4;
+        }
+        .header-contact-block strong {
+            color: #1e293b;
+        }
+        .header-divider {
+            height: 1.5px;
+            background: #e2e8f0;
+            margin-top: 8px;
+            margin-bottom: 10px;
+        }
+
+        /* ── Title Banner ── */
+        .title-table {
+            width: 100%;
+            border-collapse: collapse;
+            border: none;
+            margin-bottom: 10px;
+            page-break-inside: avoid;
+        }
+        .title-table td {
+            border: none;
+            padding: 0;
+            vertical-align: middle;
+        }
+        .cert-main-title {
+            font-size: 16px;
+            font-weight: 800;
+            color: #0f172a;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            line-height: 1.15;
+        }
+        .cert-sub-title {
+            font-size: 9px;
+            color: #64748b;
+            font-weight: 600;
+            margin-top: 2px;
+        }
+        .cert-badge {
+            display: inline-block;
+            background: #dc2626;
+            color: #ffffff;
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 9.5px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+        }
+
+        /* ── Two-Column Information Cards ── */
+        .info-grid {
+            display: table;
+            width: 100%;
+            table-layout: fixed;
+            margin-bottom: 10px;
+            border-collapse: separate;
+            border-spacing: 10px 0;
+            margin-left: -10px;
+            margin-right: -10px;
+            page-break-inside: avoid;
+        }
+        .info-col {
+            display: table-cell;
+            vertical-align: top;
+            width: 50%;
+        }
+        .info-card {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 8px 10px;
+            box-sizing: border-box;
+        }
+        .info-card-heading {
+            font-size: 9.5px;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            color: #dc2626;
+            border-bottom: 1.5px solid #fee2e2;
+            padding-bottom: 3px;
+            margin-bottom: 5px;
+        }
+        .kv-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 9px;
+            line-height: 1.4;
+        }
+        .kv-table td {
+            padding: 2px 0;
+            border: none;
+            vertical-align: top;
+        }
+        .kv-table td.lbl {
+            color: #475569;
+            font-weight: 600;
+            width: 38%;
+            white-space: nowrap;
+        }
+        .kv-table td.colon {
+            width: 4%;
+            color: #94a3b8;
+            text-align: center;
+        }
+        .kv-table td.val {
+            color: #0f172a;
+        }
+
+        /* ── Equipment Table ── */
+        .table-frame {
+            border: 1.5px solid #1e293b;
+            border-radius: 8px;
+            overflow: hidden;
+            margin-top: 6px;
+            margin-bottom: 8px;
+            -webkit-box-decoration-break: clone;
+            box-decoration-break: clone;
+        }
+        .items-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 0;
+            font-size: 8.5px;
+        }
+        .items-table thead tr.table-head-bar th {
+            background: #1e293b;
+            color: #ffffff;
+            padding: 5px 8px;
+            font-size: 9.5px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-align: left;
+            border: none;
+        }
+        .items-table thead tr.col-bar th {
+            background: #dc2626;
+            color: #ffffff;
+            padding: 5.5px 6px;
+            font-size: 8.5px;
+            font-weight: 700;
+            border: 1px solid #b91c1c;
+            border-top: none;
+            letter-spacing: 0.03em;
+            text-align: center;
+        }
+        .items-table tbody tr {
+            background: #ffffff;
+            page-break-inside: avoid;
+        }
+        .items-table tbody tr:nth-child(even) {
+            background: #fcfcfd;
+        }
+        .items-table tbody td {
+            padding: 5px 6px;
+            border: 1px solid #e2e8f0;
+            border-top: none;
+            vertical-align: middle;
+            line-height: 1.35;
+        }
+        .items-table tbody td.center {
+            text-align: center;
+        }
+        .items-table tfoot td {
+            padding: 6px 8px;
+            border: none;
+            border-top: 1px solid #cbd5e1;
+            background: #f8fafc;
+            font-size: 8px;
+            color: #475569;
+            line-height: 1.45;
+        }
+
+        /* ── Badges ── */
+        .badge-ok {
+            display: inline-block;
+            padding: 1px 5px;
+            font-size: 7.5px;
+            font-weight: 700;
+            color: #065f46;
+            background: #d1fae5;
+            border: 1px solid #a7f3d0;
+            border-radius: 9999px;
+            white-space: nowrap;
+        }
+
+        /* ── Declaration & Remarks ── */
+        .cert-box {
+            border: 1px solid #e2e8f0;
+            border-radius: 5px;
+            padding: 6px 10px;
+            font-size: 8.5px;
+            line-height: 1.4;
+            margin-top: 8px;
+            page-break-inside: avoid;
+        }
+        .cert-declaration {
+            background: #fcfcfd;
+            border-left: 3px solid #dc2626;
+            color: #334155;
+        }
+
+        /* ── Bottom Section (Declaration + Signatures + Footer) ── */
+        .bottom-cert-section {
+            margin-top: 14px;
+            page-break-inside: avoid;
+        }
+
+        /* ── 4-Column Signature Strip ── */
+        .sig-strip {
+            display: table;
+            width: 100%;
+            table-layout: fixed;
+            margin-top: 14px;
+            padding-top: 8px;
+            border-top: 1px dashed #cbd5e1;
+            page-break-inside: avoid;
+        }
+        .sig-col {
+            display: table-cell;
+            text-align: center;
+            vertical-align: bottom;
+            padding: 0 4px;
+        }
+        .sig-line {
+            border-top: 1px solid #94a3b8;
+            width: 85%;
+            margin: 0 auto 3px auto;
+        }
+        .sig-label {
+            font-size: 8px;
+            font-weight: 700;
+            color: #334155;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+        .sig-sub {
+            font-size: 7px;
+            color: #64748b;
+            margin-top: 1px;
+        }
+        .sig-name {
+            font-size: 9px;
+            font-weight: 700;
+            color: #0f172a;
+            margin-bottom: 32px;
+            min-height: 14px;
+        }
+
+        /* ── Clean Minimal Footer ── */
+        .clean-footer {
+            margin-top: 12px;
+            padding-top: 6px;
+            border-top: 1px solid #e2e8f0;
+            text-align: center;
+            font-size: 8px;
+            color: #94a3b8;
+            letter-spacing: 0.04em;
+            page-break-inside: avoid;
+        }
+
+        @media print {
+            .no-print { display: none !important; }
+            body {
+                background: #ffffff;
+                margin: 0;
+                padding: 0;
+            }
+            .cert-container {
+                border: 2px solid #334155 !important;
+                border-radius: 8px !important;
+                -webkit-box-decoration-break: clone !important;
+                box-decoration-break: clone !important;
+                padding: 10px 12px !important;
+            }
+            .table-frame {
+                border: 1.5px solid #1e293b !important;
+                border-radius: 8px !important;
+                -webkit-box-decoration-break: clone !important;
+                box-decoration-break: clone !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="cert-container">
+
+    <!-- ═══ CLEAN HEADER ════════════════════════════════════════════════════ -->
+    <div class="clean-header">
+        <table class="clean-header-table">
+            <tr>
+                <td style="width: 52%;">
+                    <img class="header-logo"
+                         src="{{ logo_url|default:'' }}{% if not logo_url %}{% static 'img/logo.png' %}{% endif %}"
+                         alt="ODtech Logo">
+                    <div class="header-company-name">ODtech Solutions</div>
+                    <div class="header-gst">GSTIN: 21AAHFO5846M1ZY &nbsp;|&nbsp; State: 21-Odisha</div>
+                </td>
+                <td style="width: 48%; text-align: right;" class="header-contact-block" contenteditable="true" title="Click to edit contact details directly if needed">
+                    <div>{{ cert.effective_company_email|default:"sales@odtechsolutions.com" }} &nbsp;|&nbsp; {{ cert.effective_company_contact|default:"+91 9762346016" }}</div>
+                    <div style="margin-top: 3px;">{{ cert.effective_company_address|default:"Plot No. 478, Jaripada, Urali, Bhubaneswar - 754020"|linebreaksbr }}</div>
+                </td>
+            </tr>
+        </table>
+        <div class="header-divider"></div>
+    </div>
+
+    <!-- ═══ TITLE BANNER ═══════════════════════════════════════════════════ -->
+    <table class="title-table">
+        <tr>
+            <td>
+                <div class="cert-main-title">TRAINING CERTIFICATE</div>
+                <div class="cert-sub-title">Equipment Operation, Safety &amp; Hands-On Training Confirmation</div>
+            </td>
+            <td style="text-align: right;">
+                <div class="cert-badge">CERT NO: {% if cert.certificate_number %}{{ cert.certificate_number }}{% else %}OD-TC-{{ doc.number|cut:"OD-INV-"|cut:"INV-"|cut:"OD-CHL-"|cut:"CHL-"|cut:"OD-" }}-001{% endif %}</div>
+            </td>
+        </tr>
+    </table>
+
+    <!-- ═══ TWO-COLUMN GENERAL INFO ════════════════════════════════════════ -->
+    <div class="info-grid">
+        <!-- LEFT: Customer & Invoice Details -->
+        <div class="info-col">
+            <div class="info-card">
+                <div class="info-card-heading">Customer &amp; Invoice Details</div>
+                <table class="kv-table">
+                    <tr>
+                        <td class="lbl">Customer Name</td>
+                        <td class="colon">:</td>
+                        <td class="val"><strong>{{ doc.contact.name|default:"N/A" }}</strong></td>
+                    </tr>
+                    <tr>
+                        <td class="lbl">PO Number</td>
+                        <td class="colon">:</td>
+                        <td class="val">{{ doc.po_reference_number|default:"N/A" }}</td>
+                    </tr>
+                    <tr>
+                        <td class="lbl">PO Date</td>
+                        <td class="colon">:</td>
+                        <td class="val">{% if doc.po_date %}{{ doc.po_date|date:"d M Y" }}{% else %}N/A{% endif %}</td>
+                    </tr>
+                    <tr>
+                        <td class="lbl">Invoice / Ref. No.</td>
+                        <td class="colon">:</td>
+                        <td class="val"><strong>{{ doc.number|default:"N/A" }}</strong></td>
+                    </tr>
+                    <tr>
+                        <td class="lbl">Invoice Date</td>
+                        <td class="colon">:</td>
+                        <td class="val">{% if doc.date %}{{ doc.date|date:"d M Y" }}{% else %}N/A{% endif %}</td>
+                    </tr>
+                    <tr>
+                        <td class="lbl">Place of Supply</td>
+                        <td class="colon">:</td>
+                        <td class="val">{{ doc.place_of_supply|default:"N/A" }}</td>
+                    </tr>
+                    <tr>
+                        <td class="lbl">Place of Training</td>
+                        <td class="colon">:</td>
+                        <td class="val">{{ cert.place_of_training|default:"N/A" }}</td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+
+        <!-- RIGHT: Training Details -->
+        <div class="info-col">
+            <div class="info-card">
+                <div class="info-card-heading">Training Details</div>
+                <table class="kv-table">
+                    <tr>
+                        <td class="lbl" style="width: 44%;">Date of Training</td>
+                        <td class="colon">:</td>
+                        <td class="val"><strong>{% if cert.date_of_training %}{{ cert.date_of_training|date:"d M Y" }}{% else %}N/A{% endif %}</strong></td>
+                    </tr>
+                    <tr>
+                        <td class="lbl">Trained By (Trainer)</td>
+                        <td class="colon">:</td>
+                        <td class="val"><strong>{{ cert.trained_by|default:"N/A" }}</strong></td>
+                    </tr>
+                    <tr>
+                        <td class="lbl">Supervised / Verified By</td>
+                        <td class="colon">:</td>
+                        <td class="val">{{ cert.inspected_by|default:"N/A" }}</td>
+                    </tr>
+                    <tr>
+                        <td class="lbl">Project Name</td>
+                        <td class="colon">:</td>
+                        <td class="val">{{ cert.project_name|default:doc.project_name|default:"N/A" }}</td>
+                    </tr>
+                    <tr>
+                        <td class="lbl">Site Address</td>
+                        <td class="colon">:</td>
+                        <td class="val">
+                            {% if cert.site_address %}
+                                {{ cert.site_address|linebreaksbr }}
+                            {% elif doc.site_address %}
+                                {{ doc.site_address|linebreaksbr }}
+                            {% else %}
+                                N/A
+                            {% endif %}
+                        </td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══ EQUIPMENT & TRAINING TABLE ═════════════════════════════════════ -->
+    <div class="table-frame">
+        <table class="items-table">
+        <thead>
+            <tr class="table-head-bar">
+                <th colspan="8">Trained Equipment Details</th>
+            </tr>
+            <tr class="col-bar">
+                <th style="width: 3.5%;">#</th>
+                <th style="width: 24.5%; text-align: left;">Item Name</th>
+                <th style="width: 12.5%; text-align: left;">Model</th>
+                <th style="width: 15%;">Product Serial No.</th>
+                <th style="width: 11.5%;">Training Status</th>
+                <th style="width: 11.5%;">Warranty Period</th>
+                <th style="width: 10.75%;">Warranty Start</th>
+                <th style="width: 10.75%;">Warranty End</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% with items=doc.ordered_items %}
+            {% for item in items %}
+            <tr>
+                <td class="center">{{ forloop.counter }}</td>
+                <td>
+                    <strong>
+                        {% if item.product.sku == 'CUSTOM' %}
+                            {{ item.name|default:"N/A" }}
+                        {% else %}
+                            {{ item.name|default:item.product.name|default:"N/A" }}
+                        {% endif %}
+                    </strong>
+                </td>
+                <td>
+                    {% if item.model and item.model != 'N/A' and item.model != '-' and item.model != '–' and item.model != 'Not applicable' %}
+                        {{ item.model }}
+                    {% else %}
+                        <span style="color: #64748b;">N/A</span>
+                    {% endif %}
+                </td>
+                <td class="center" style="font-family: monospace; font-size: 8px; color: #0f172a; word-break: break-word; line-height: 1.25;">{% if item.serial_number and item.serial_number != 'N/A' and item.serial_number != '-' and item.serial_number != '–' and item.serial_number != 'Not applicable' %}{{ item.serial_number|linebreaksbr }}{% else %}<span style="font-family: inherit; font-size: 8.5px; color: #64748b;">N/A</span>{% endif %}</td>
+                <td class="center" style="white-space: nowrap;">
+                    <span class="badge-ok">Completed</span>
+                </td>
+                <td class="center" style="white-space: nowrap;">
+                    <span style="color: #64748b;">N/A</span>
+                </td>
+                <td class="center" style="white-space: nowrap;">
+                    <span style="color: #64748b;">N/A</span>
+                </td>
+                <td class="center" style="white-space: nowrap;">
+                    <span style="color: #64748b;">N/A</span>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="8" style="padding: 16px; text-align: center; color: #94a3b8; font-style: italic;">
+                    No equipment items recorded for this document.
+                </td>
+            </tr>
+            {% endfor %}
+            {% endwith %}
+        </tbody>
+        <tfoot>
+            <tr>
+                <td colspan="8">
+                    <strong>★ Training Terms &amp; Conditions:</strong><br>
+                    1. Training covers safe operation, basic handling, and routine maintenance of the listed equipment as per manufacturer guidelines.<br>
+                    2. Only trained and authorized personnel should operate the equipment, following all prescribed safety protocols and wearing appropriate PPE.<br>
+                    3. This certificate confirms completion of the training session only; ongoing operational compliance and refresher training remain the responsibility of the customer.
+                </td>
+            </tr>
+        </tfoot>
+    </table>
+    </div>
+
+    <!-- ═══ TRAINING DETAILS ════════════════════════════════════════════════ -->
+    <div class="table-frame" style="margin-top: 10px; margin-bottom: 8px; page-break-inside: avoid;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 8px;">
+            <thead>
+                <tr style="background: #1e293b; color: #ffffff;">
+                    <th style="padding: 4px 8px; text-align: left; font-size: 8.5px; font-weight: 700; letter-spacing: 0.04em; border: none;">
+                        Training Detail :
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for line in cert.training_details_lines %}
+                <tr style="border-bottom: 1px solid #e2e8f0; background: {% cycle '#ffffff' '#fcfcfd' %};">
+                    <td style="padding: 5px 8px; color: #1e293b; line-height: 1.35;">
+                        {{ line }}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td style="padding: 4px 8px; color: #64748b; font-style: italic;">
+                        N/A
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- ═══ REMARKS ═════════════════════════════════════════════════════════ -->
+    {% if cert.remarks %}
+    <div class="cert-box" style="background: #fafafa;">
+        <strong style="color: #dc2626; text-transform: uppercase; font-size: 8px;">Remarks / Notes:</strong>
+        <div style="color: #334155; margin-top: 2px;">{{ cert.remarks|linebreaksbr }}</div>
+    </div>
+    {% endif %}
+
+    <!-- ═══ BOTTOM PINNED SECTION (DECLARATION, SIGNATURES & FOOTER) ═════ -->
+    <div class="bottom-cert-section">
+
+        <!-- ═══ DECLARATION ═════════════════════════════════════════════════ -->
+        <div class="cert-box cert-declaration">
+            <strong style="color: #dc2626; text-transform: uppercase;">Training Declaration:</strong>
+            This is to certify that operational, safety, and routine maintenance training for the above-mentioned machinery/equipment has been
+            successfully conducted and completed for the client's designated personnel at the premises specified herein. Participants were briefed
+            on standard operating procedures, safety guidelines, and basic handling of the equipment.
+        </div>
+
+        <!-- ═══ FOUR-COLUMN SIGNATURE STRIP ═════════════════════════════════ -->
+        <div class="sig-strip">
+            <!-- 1: Trainer -->
+            <div class="sig-col">
+                <div class="sig-name">{{ cert.trained_by|default:"N/A" }}</div>
+                <div class="sig-line"></div>
+                <div class="sig-label">TRAINER SIGNATURE</div>
+                <div class="sig-sub">Training Conducted By</div>
+            </div>
+
+            <!-- 2: Supervisor -->
+            <div class="sig-col">
+                <div class="sig-name">{{ cert.inspected_by|default:"N/A" }}</div>
+                <div class="sig-line"></div>
+                <div class="sig-label">SUPERVISOR SIGNATURE</div>
+                <div class="sig-sub">Verified &amp; Approved By</div>
+            </div>
+
+            <!-- 3: ODtech Solutions (Stamp & Sign) -->
+            <div class="sig-col">
+                <div style="position: relative; height: 88px; width: 140px; margin: 0 auto 4px auto;">
+                    <img src="{{ stamp_url|default:'' }}{% if not stamp_url %}{% static 'img/stamp.png' %}{% endif %}"
+                         alt="Stamp"
+                         style="height: 88px; opacity: 0.88; position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 1;">
+                    <img src="{{ sign_url|default:'' }}{% if not sign_url %}{% static 'img/sign.png' %}{% endif %}"
+                         alt="Signature"
+                         style="height: 42px; position: absolute; top: 22px; left: 50%; transform: translateX(-50%); z-index: 2;">
+                </div>
+                <div class="sig-line"></div>
+                <div class="sig-label">FOR ODTECH SOLUTIONS</div>
+                <div class="sig-sub">Authorized Signatory</div>
+            </div>
+
+            <!-- 4: Customer Acceptance -->
+            <div class="sig-col">
+                <div class="sig-name" style="font-size: 8px; color: #0f172a; line-height: 1.25; word-break: break-word;">{{ doc.contact.name|default:"N/A" }}</div>
+                <div class="sig-line"></div>
+                <div class="sig-label">CUSTOMER ACCEPTANCE</div>
+                <div class="sig-sub">Training Received &amp; Completed</div>
+            </div>
+        </div>
+
+        <!-- ═══ CLEAN MINIMAL FOOTER ════════════════════════════════════════ -->
+        <div class="clean-footer">
+            ODtech Solutions &nbsp;•&nbsp; Training Certificate &nbsp;•&nbsp; Cert No: {% if cert.certificate_number %}{{ cert.certificate_number }}{% else %}OD-TC-{{ doc.number|cut:"OD-INV-"|cut:"INV-"|cut:"OD-CHL-"|cut:"CHL-"|cut:"OD-" }}-001{% endif %} &nbsp;•&nbsp; Document Ref: {{ doc.number }}
+        </div>
+
+    </div>
+
+</div>
+
+{% if auto_print %}
+<script>
+    window.onload = function () {
+        setTimeout(function () { window.print(); }, 500);
+    };
+    window.onafterprint = function () { window.close(); };
+</script>
+{% endif %}
+
+</body>
+</html>
