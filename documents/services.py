@@ -67,34 +67,63 @@ class NumberingService:
         return int(m.group(1)) if m else None
 
     @classmethod
-    def _max_used_sequence(cls, document_type, type_code, fy_2, fy_4, exclude_doc_id=None):
+    def _active_format_regex(cls, fmt, type_code, fy_2=None, fy_4=None):
+        """
+        Build a strict regex matching ONLY documents using the active format prefix
+        (e.g. OD-PO-26-12-844 for OD-{TYPE}-{FY}-{MM}-{N}).
+        Prevents legacy/imported/external numbers (like OD-26-07-8264, OD-26-07-1201,
+        VYP-TXN-1137, 1122132) from inflating the auto-increment sequence.
+        """
+        fy_part = (
+            rf'(?:{re.escape(fy_2)}|{re.escape(fy_4)})'
+            if (fy_2 and fy_4)
+            else r'(?:\d{2}|\d{4})'
+        )
+        if '{TYPE}' in (fmt or ''):
+            return re.compile(rf'^OD-{re.escape(type_code)}-{fy_part}-\d{{2}}-(\d+)$', re.IGNORECASE)
+        return re.compile(rf'^OD-{fy_part}-\d{{2}}-(\d+)$', re.IGNORECASE)
+
+    @classmethod
+    def _get_type_code(cls, document_type):
+        return {
+            'QTN': 'QTN',
+            'PRO': 'PI',
+            'INV': 'INV',
+            'PO':  'PO',
+            'CHL': 'DC',
+            'CRN': 'CN',
+            'DBN': 'DN',
+        }.get(document_type, document_type)
+
+    @classmethod
+    def _get_effective_format(cls, company, type_code):
+        fmt = 'OD-{TYPE}-{FY}-{MM}-{N}'
+        if company and company.doc_number_format:
+            fmt = company.doc_number_format
+            if '{TYPE}' not in fmt:
+                if 'OD-' in fmt:
+                    fmt = fmt.replace('OD-', 'OD-{TYPE}-')
+                else:
+                    fmt = f'{type_code}-{fmt}'
+        return fmt
+
+    @classmethod
+    def _max_used_sequence(cls, document_type, type_code, fy_2, fy_4, fmt, exclude_doc_id=None):
         """
         Find the highest numeric sequence {N} already used for this document type
-        within the same financial year — regardless of month {MM} or numbering_mode.
-        Prevents reusing a previous month's sequence number when CompanyProfile.seq_*
-        falls behind (e.g., after manual entries or bundle imports).
+        matching the ACTIVE format within the same financial year — regardless of
+        month {MM} or numbering_mode.
         """
-        from django.db.models import Q
-
-        qs = Document.objects.filter(
-            Q(type=document_type) | Q(number__istartswith=f"OD-{type_code}-{fy_2}-") | Q(number__istartswith=f"OD-{type_code}-{fy_4}-")
-        )
+        qs = Document.objects.filter(type=document_type)
         if exclude_doc_id:
             qs = qs.exclude(id=exclude_doc_id)
 
-        fy_re = re.compile(
-            rf'^(?:[A-Z]+-)?(?:[A-Z]+-)?(?:{re.escape(fy_2)}|{re.escape(fy_4)})-\d{{2}}-(\d+)$',
-            re.IGNORECASE,
-        )
+        fy_re = cls._active_format_regex(fmt, type_code, fy_2, fy_4)
         max_seq = 0
-        for doc_type_val, num in qs.values_list('type', 'number'):
+        for num in qs.values_list('number', flat=True):
             if not num:
                 continue
-            num_s = num.strip()
-            # Avoid cross-type pollution when matching without an explicit type code
-            if doc_type_val != document_type and not re.match(rf'^(?:OD-)?{re.escape(type_code)}-', num_s, re.IGNORECASE):
-                continue
-            m = fy_re.match(num_s)
+            m = fy_re.match(num.strip())
             if m:
                 val = int(m.group(1))
                 if val > max_seq:
@@ -117,17 +146,7 @@ class NumberingService:
         fy_4  = f"{str(start_year)[-2:]}{str(end_year)[-2:]}"  # e.g. "2627"
 
         month_str = document_date.strftime("%m")
-
-        type_code_map = {
-            'QTN': 'QTN',
-            'PRO': 'PI',
-            'INV': 'INV',
-            'PO':  'PO',
-            'CHL': 'DC',
-            'CRN': 'CN',
-            'DBN': 'DN',
-        }
-        type_code = type_code_map.get(document_type, document_type)
+        type_code = cls._get_type_code(document_type)
 
         # Read configured format and last sequence from CompanyProfile
         fmt = 'OD-{TYPE}-{FY}-{MM}-{N}'  # default
@@ -147,25 +166,18 @@ class NumberingService:
             from config.models import CompanyProfile
             company = CompanyProfile.objects.first()
             if company:
-                if company.doc_number_format:
-                    fmt = company.doc_number_format
-                    if '{TYPE}' not in fmt:
-                        if 'OD-' in fmt:
-                            fmt = fmt.replace('OD-', 'OD-{TYPE}-')
-                        else:
-                            fmt = f'{type_code}-{fmt}'
-
+                fmt = cls._get_effective_format(company, type_code)
                 config_field = config_field_map.get(document_type)
                 if config_field:
                     configured_seq = getattr(company, config_field, 0) or 0
         except Exception:
             pass
 
-        # Use the higher of configured sequence and actual highest sequence used in this FY
+        # Use the higher of configured sequence and actual highest active-format sequence in this FY
         # so month rollovers never reuse sequence numbers from earlier months.
         try:
             max_used_seq = cls._max_used_sequence(
-                document_type, type_code, fy_2, fy_4, exclude_doc_id=exclude_doc_id
+                document_type, type_code, fy_2, fy_4, fmt, exclude_doc_id=exclude_doc_id
             )
         except Exception:
             max_used_seq = 0
@@ -210,9 +222,15 @@ class NumberingService:
                 company = CompanyProfile.objects.select_for_update().first()
                 if company:
                     current_val = getattr(company, config_field, 0) or 0
-                    used_seq = cls._extract_sequence_number(used_number)
-                    if used_seq is not None:
-                        new_val = max(current_val, used_seq)
+                    if used_number is not None:
+                        type_code = cls._get_type_code(document_type)
+                        fmt = cls._get_effective_format(company, type_code)
+                        active_re = cls._active_format_regex(fmt, type_code)
+                        m = active_re.match(str(used_number).strip())
+                        if not m:
+                            # Ignore legacy/external/custom manual numbers so they never inflate seq_*
+                            return
+                        new_val = max(current_val, int(m.group(1)))
                     else:
                         new_val = current_val + 1
                     if new_val != current_val:

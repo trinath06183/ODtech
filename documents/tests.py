@@ -555,6 +555,44 @@ class NumberingRegressionTests(TestCase):
         next_inv_fy27 = NumberingService.generate_document_number("INV", self.datetime.date(2027, 4, 1))
         self.assertEqual(next_inv_fy27, "OD-INV-27-04-1")
 
+    def test_legacy_and_external_numbers_do_not_inflate_sequence(self):
+        self.company.seq_po = 844
+        self.company.save(update_fields=["seq_po"])
+        Document.objects.create(
+            type="PO", number="OD-PO-26-12-844", contact=self.customer, date=self.datetime.date(2026, 12, 23)
+        )
+        Document.objects.create(
+            type="PO", number="OD-26-07-8264", contact=self.customer, date=self.datetime.date(2026, 7, 22)
+        )
+        Document.objects.create(
+            type="PO", number="OD-26-07-1201", contact=self.customer, date=self.datetime.date(2026, 7, 30)
+        )
+        Document.objects.create(
+            type="PO", number="VYP-TXN-1137", contact=self.customer, date=self.datetime.date(2025, 5, 6)
+        )
+        Document.objects.create(
+            type="PO", number="1122132", contact=self.customer, date=self.datetime.date(2026, 7, 6)
+        )
+
+        # Must ignore legacy OD-26-07-8264 / OD-26-07-1201 / VYP-TXN-1137 / 1122132
+        self.assertEqual(
+            NumberingService.generate_document_number("PO", self.datetime.date(2026, 12, 29)),
+            "OD-PO-26-12-845",
+        )
+
+        # Manual legacy/external PO creation must not bump seq_po
+        items = [{"product_id": self.product.id, "qty": "1", "rate": "1000", "tax": "18"}]
+        DocumentService.create_document(
+            "PO",
+            self.customer.id,
+            items,
+            number="OD-26-07-9999",
+            numbering_mode="manual",
+            invoice_date="2026-07-25",
+        )
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.seq_po, 844)
+
 
 
 
