@@ -460,6 +460,102 @@ class AllProductsAPITests(TestCase):
         self.assertEqual(data[0]['name'], "Welding Torch Pro")
 
 
+class NumberingRegressionTests(TestCase):
+    def setUp(self):
+        import datetime
+        from config.models import CompanyProfile
+
+        self.datetime = datetime
+        self.company = CompanyProfile.objects.create(
+            name="ODtech Solutions",
+            doc_number_format="OD-{TYPE}-{FY}-{MM}-{N}",
+            seq_qtn=302,
+            seq_pro=130,
+            seq_inv=381,
+        )
+        self.customer = Contact.objects.create(
+            name="KIIT",
+            contact_type="Customer",
+        )
+        self.product = Product.objects.create(
+            name="Welding Machine",
+            sku="WM-001",
+            tax_rate=Decimal("18.00"),
+            selling_price=Decimal("1000.00"),
+        )
+
+    def test_never_repeats_sequence_across_months_when_seq_is_stale(self):
+        # Simulate manual entries in earlier months leaving CompanyProfile.seq_* behind
+        Document.objects.create(
+            type="QTN", number="OD-QTN-26-11-303", contact=self.customer, date=self.datetime.date(2026, 11, 10)
+        )
+        Document.objects.create(
+            type="PRO", number="OD-PI-26-10-131", contact=self.customer, date=self.datetime.date(2026, 10, 5)
+        )
+        Document.objects.create(
+            type="PRO", number="OD-PI-26-10-132", contact=self.customer, date=self.datetime.date(2026, 10, 8)
+        )
+        Document.objects.create(
+            type="INV", number="OD-INV-26-09-382", contact=self.customer, date=self.datetime.date(2026, 9, 15)
+        )
+
+        # Next month must increment past max used sequence in the same FY (never repeat 303 / 131 / 132 / 382)
+        next_qtn = NumberingService.generate_document_number("QTN", self.datetime.date(2026, 12, 1))
+        next_pro = NumberingService.generate_document_number("PRO", self.datetime.date(2026, 11, 1))
+        next_inv = NumberingService.generate_document_number("INV", self.datetime.date(2026, 10, 1))
+
+        self.assertEqual(next_qtn, "OD-QTN-26-12-304")
+        self.assertEqual(next_pro, "OD-PI-26-11-133")
+        self.assertEqual(next_inv, "OD-INV-26-10-383")
+
+    def test_manual_create_syncs_sequence_forward_only(self):
+        items = [{"product_id": self.product.id, "qty": "1", "rate": "1000", "tax": "18"}]
+        DocumentService.create_document(
+            "INV",
+            self.customer.id,
+            items,
+            number="OD-INV-26-12-386",
+            numbering_mode="manual",
+            invoice_date="2026-12-01",
+        )
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.seq_inv, 386)
+
+        # Backdated lower manual number must not rewind seq_inv
+        DocumentService.create_document(
+            "INV",
+            self.customer.id,
+            items,
+            number="OD-INV-26-08-100",
+            numbering_mode="manual",
+            invoice_date="2026-08-01",
+        )
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.seq_inv, 386)
+
+        # Next auto invoice in Jan 2027 (still FY 26) uses invoice_date and continues at 387
+        inv = DocumentService.create_document(
+            "INV",
+            self.customer.id,
+            items,
+            invoice_date="2027-01-05",
+        )
+        self.assertEqual(inv.number, "OD-INV-26-01-387")
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.seq_inv, 387)
+
+    def test_new_financial_year_does_not_leak_previous_fy(self):
+        Document.objects.create(
+            type="INV", number="OD-INV-26-12-386", contact=self.customer, date=self.datetime.date(2026, 12, 1)
+        )
+        self.company.seq_inv = 0
+        self.company.save(update_fields=["seq_inv"])
+
+        # FY 27 starts April 2027
+        next_inv_fy27 = NumberingService.generate_document_number("INV", self.datetime.date(2027, 4, 1))
+        self.assertEqual(next_inv_fy27, "OD-INV-27-04-1")
+
+
 
 
 

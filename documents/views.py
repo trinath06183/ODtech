@@ -1077,7 +1077,8 @@ def get_next_number_api(request):
     doc_type = request.GET.get('type', 'QTN')
     doc_id = request.GET.get('doc_id')
     doc_id = int(doc_id) if doc_id and doc_id.isdigit() else None
-    next_num = NumberingService.generate_document_number(doc_type, exclude_doc_id=doc_id)
+    doc_date = request.GET.get('date') or None
+    next_num = NumberingService.generate_document_number(doc_type, document_date=doc_date, exclude_doc_id=doc_id)
     return JsonResponse({'success': True, 'type': doc_type, 'next_number': next_num})
 
 

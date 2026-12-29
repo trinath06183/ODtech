@@ -46,8 +46,64 @@ class NumberingService:
             return default
 
     @classmethod
+    def _parse_date(cls, value):
+        import datetime
+        if not value:
+            return timezone.localdate()
+        if isinstance(value, str):
+            try:
+                return datetime.date.fromisoformat(value.strip()[:10])
+            except ValueError:
+                return timezone.localdate()
+        if isinstance(value, datetime.datetime):
+            return value.date()
+        return value
+
+    @classmethod
+    def _extract_sequence_number(cls, doc_number):
+        if not doc_number:
+            return None
+        m = re.search(r'-(\d+)$', str(doc_number).strip())
+        return int(m.group(1)) if m else None
+
+    @classmethod
+    def _max_used_sequence(cls, document_type, type_code, fy_2, fy_4, exclude_doc_id=None):
+        """
+        Find the highest numeric sequence {N} already used for this document type
+        within the same financial year — regardless of month {MM} or numbering_mode.
+        Prevents reusing a previous month's sequence number when CompanyProfile.seq_*
+        falls behind (e.g., after manual entries or bundle imports).
+        """
+        from django.db.models import Q
+
+        qs = Document.objects.filter(
+            Q(type=document_type) | Q(number__istartswith=f"OD-{type_code}-{fy_2}-") | Q(number__istartswith=f"OD-{type_code}-{fy_4}-")
+        )
+        if exclude_doc_id:
+            qs = qs.exclude(id=exclude_doc_id)
+
+        fy_re = re.compile(
+            rf'^(?:[A-Z]+-)?(?:[A-Z]+-)?(?:{re.escape(fy_2)}|{re.escape(fy_4)})-\d{{2}}-(\d+)$',
+            re.IGNORECASE,
+        )
+        max_seq = 0
+        for doc_type_val, num in qs.values_list('type', 'number'):
+            if not num:
+                continue
+            num_s = num.strip()
+            # Avoid cross-type pollution when matching without an explicit type code
+            if doc_type_val != document_type and not re.match(rf'^(?:OD-)?{re.escape(type_code)}-', num_s, re.IGNORECASE):
+                continue
+            m = fy_re.match(num_s)
+            if m:
+                val = int(m.group(1))
+                if val > max_seq:
+                    max_seq = val
+        return max_seq
+
+    @classmethod
     def generate_document_number(cls, document_type, document_date=None, exclude_doc_id=None):
-        document_date = document_date or timezone.localdate()
+        document_date = cls._parse_date(document_date)
 
         # Compute FY parts
         year = document_date.year
@@ -73,10 +129,10 @@ class NumberingService:
         }
         type_code = type_code_map.get(document_type, document_type)
 
-        # Read configured format and next sequence from CompanyProfile
+        # Read configured format and last sequence from CompanyProfile
         fmt = 'OD-{TYPE}-{FY}-{MM}-{N}'  # default
-        next_number = 1
-        
+        configured_seq = 0
+
         config_field_map = {
             'QTN': 'seq_qtn',
             'INV': 'seq_inv',
@@ -86,7 +142,7 @@ class NumberingService:
             'CRN': 'seq_crn',
             'DBN': 'seq_dbn',
         }
-        
+
         try:
             from config.models import CompanyProfile
             company = CompanyProfile.objects.first()
@@ -98,13 +154,23 @@ class NumberingService:
                             fmt = fmt.replace('OD-', 'OD-{TYPE}-')
                         else:
                             fmt = f'{type_code}-{fmt}'
-                    
+
                 config_field = config_field_map.get(document_type)
                 if config_field:
-                    # Next number is exactly the sequence setting + 1
-                    next_number = getattr(company, config_field, 0) + 1
+                    configured_seq = getattr(company, config_field, 0) or 0
         except Exception:
             pass
+
+        # Use the higher of configured sequence and actual highest sequence used in this FY
+        # so month rollovers never reuse sequence numbers from earlier months.
+        try:
+            max_used_seq = cls._max_used_sequence(
+                document_type, type_code, fy_2, fy_4, exclude_doc_id=exclude_doc_id
+            )
+        except Exception:
+            max_used_seq = 0
+
+        next_number = max(configured_seq, max_used_seq) + 1
 
         # Guarantee strict uniqueness (n+1 loop)
         while True:
@@ -124,7 +190,7 @@ class NumberingService:
             next_number += 1
 
     @classmethod
-    def bump_sequence(cls, document_type):
+    def bump_sequence(cls, document_type, used_number=None):
         config_field_map = {
             'QTN': 'seq_qtn',
             'INV': 'seq_inv',
@@ -140,11 +206,18 @@ class NumberingService:
 
         try:
             from config.models import CompanyProfile
-            company = CompanyProfile.objects.first()
-            if company:
-                current_val = getattr(company, config_field, 0)
-                setattr(company, config_field, current_val + 1)
-                company.save(update_fields=[config_field])
+            with transaction.atomic():
+                company = CompanyProfile.objects.select_for_update().first()
+                if company:
+                    current_val = getattr(company, config_field, 0) or 0
+                    used_seq = cls._extract_sequence_number(used_number)
+                    if used_seq is not None:
+                        new_val = max(current_val, used_seq)
+                    else:
+                        new_val = current_val + 1
+                    if new_val != current_val:
+                        setattr(company, config_field, new_val)
+                        company.save(update_fields=[config_field])
         except Exception:
             pass
 
@@ -346,11 +419,14 @@ class DocumentService:
         source_order = kwargs.get("source_order")
         po_ref_num = kwargs.get("po_reference_number") or (source_order.order_number if source_order else None) or None
 
-        is_auto_number = not bool(kwargs.get("number"))
+        doc_number = kwargs.get("number") or NumberingService.generate_document_number(
+            document_type,
+            document_date=invoice_date,
+        )
         document = Document.objects.create(
             type=document_type,
             status=kwargs.get("status", "Draft"),
-            number=kwargs.get("number") or NumberingService.generate_document_number(document_type),
+            number=doc_number,
             numbering_mode=kwargs.get("numbering_mode", "auto"),
             **doc_date_kwargs,
             contact_id=contact_id,
@@ -459,8 +535,7 @@ class DocumentService:
                 defaults={'link_type': 'order_document'}
             )
 
-        if is_auto_number:
-            NumberingService.bump_sequence(document_type)
+        NumberingService.bump_sequence(document_type, used_number=document.number)
         return document
 
     @staticmethod
@@ -477,10 +552,11 @@ class DocumentService:
                     kwargs.get("invoice_date") or document.date,
                     exclude_doc_id=document.id
                 )
-                NumberingService.bump_sequence(document_type)
+                NumberingService.bump_sequence(document_type, used_number=document.number)
         
         if document.numbering_mode == 'manual' and kwargs.get("number"):
             document.number = kwargs.get("number")
+            NumberingService.bump_sequence(document_type, used_number=document.number)
 
         document.contact_id = contact_id
         document.project_name = kwargs.get("project_name") or None
@@ -1310,6 +1386,7 @@ class DocumentBundleService:
                 total=Decimal(str(it.get('total', '0.00'))),
             )
 
+        NumberingService.bump_sequence(doc.type, used_number=doc.number)
         return doc, created
 
 
