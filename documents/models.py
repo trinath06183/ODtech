@@ -471,6 +471,16 @@ class Document(TimeStampedModel):
         return Decimal(str(val)) if val is not None else Decimal('0.00')
 
     @property
+    def credit_note_adjustments_list(self):
+        """Credit note (CRN) adjustments applied against this invoice, with note & origin invoice preloaded."""
+        return (
+            self.note_adjustments_as_invoice
+            .filter(note__type='CRN')
+            .select_related('note', 'note__source_document')
+            .order_by('adjustment_date', 'id')
+        )
+
+    @property
     def debit_notes_adjusted(self):
         """Total debit note amount adjusted against this invoice."""
         val = self.note_adjustments_as_invoice.filter(note__type='DBN').aggregate(t=models.Sum('amount'))['t']

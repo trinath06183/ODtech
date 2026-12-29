@@ -670,17 +670,24 @@
             </div>
             <div class="space-y-2 text-xs">
                 {% for adj in doc.adjustments_as_invoice.all %}
-                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-                    <div>
+                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-2">
+                    <div class="min-w-0">
                         <a href="{% url 'document_preview' adj.note.id %}" class="font-bold text-teal-700 hover:underline flex items-center gap-1.5">
-                            <svg class="w-3.5 h-3.5 text-teal-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            <svg class="w-3.5 h-3.5 text-teal-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                             <span>{{ adj.note.number }}</span>
                         </a>
-                        <div class="text-[11px] text-slate-500 mt-0.5">
-                            {{ adj.adjustment_date|date:"d M Y" }}{% if adj.notes %} • {{ adj.notes }}{% endif %}
+                        <div class="text-[11px] text-slate-600 mt-0.5 space-y-0.5">
+                            <div>CN Date: <strong>{{ adj.note.date|date:"d M Y" }}</strong></div>
+                            {% if adj.note.ref_invoice_display %}
+                            <div>Generated From: <strong>{{ adj.note.ref_invoice_display }}</strong>{% if adj.note.ref_invoice_date_display %} ({{ adj.note.ref_invoice_date_display|date:"d M Y" }}){% endif %}</div>
+                            {% endif %}
+                            {% if adj.note.note_reason %}
+                            <div>Reason: {{ adj.note.note_reason }}</div>
+                            {% endif %}
+                            <div class="text-slate-500">Adjusted on {{ adj.adjustment_date|date:"d M Y" }}{% if adj.notes %} • {{ adj.notes }}{% endif %}</div>
                         </div>
                     </div>
-                    <div class="text-right">
+                    <div class="text-right shrink-0">
                         <span class="font-bold text-slate-800">-{{ doc.currency_symbol }} {{ adj.amount|floatformat:2 }}</span>
                     </div>
                 </div>

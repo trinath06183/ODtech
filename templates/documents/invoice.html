@@ -211,6 +211,48 @@
 
 {% include 'documents/print_items_table.html' %}
 
+{% with crn_adjustments=doc.credit_note_adjustments_list %}
+{% if doc.type == 'INV' and crn_adjustments %}
+<div style="margin-top: 6px; margin-bottom: 6px; page-break-inside: avoid;">
+    <div style="font-size: 9px; font-weight: bold; color: #047857; text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 2px;">
+        Credit Note Adjustment Details
+    </div>
+    <table style="width: 100%; border-collapse: collapse; font-size: 8.5px; border: 1px solid #a7f3d0;">
+        <thead>
+            <tr style="background: #ecfdf5; color: #065f46;">
+                <th style="padding: 3px 5px; border: 1px solid #a7f3d0; text-align: left; font-weight: bold;">Credit Note No.</th>
+                <th style="padding: 3px 5px; border: 1px solid #a7f3d0; text-align: center; font-weight: bold;">CN Date</th>
+                <th style="padding: 3px 5px; border: 1px solid #a7f3d0; text-align: left; font-weight: bold;">Generated From Invoice</th>
+                <th style="padding: 3px 5px; border: 1px solid #a7f3d0; text-align: center; font-weight: bold;">Adjusted On</th>
+                <th style="padding: 3px 5px; border: 1px solid #a7f3d0; text-align: left; font-weight: bold;">Reason / Notes</th>
+                <th style="padding: 3px 5px; border: 1px solid #a7f3d0; text-align: right; font-weight: bold;">Adjusted Amt</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for adj in crn_adjustments %}
+            <tr style="background: #ffffff;">
+                <td style="padding: 3px 5px; border: 1px solid #d1fae5; font-weight: bold; color: #0f172a; white-space: nowrap;">{{ adj.note.number }}</td>
+                <td style="padding: 3px 5px; border: 1px solid #d1fae5; text-align: center; white-space: nowrap;">{{ adj.note.date|date:"d/m/Y" }}</td>
+                <td style="padding: 3px 5px; border: 1px solid #d1fae5; color: #1e293b;">
+                    {% if adj.note.ref_invoice_display %}
+                        <strong>{{ adj.note.ref_invoice_display }}</strong>{% if adj.note.ref_invoice_date_display %} <span style="color: #64748b;">({{ adj.note.ref_invoice_date_display|date:"d/m/Y" }})</span>{% endif %}
+                    {% else %}
+                        <span style="color: #64748b;">-</span>
+                    {% endif %}
+                </td>
+                <td style="padding: 3px 5px; border: 1px solid #d1fae5; text-align: center; white-space: nowrap;">{{ adj.adjustment_date|date:"d/m/Y" }}</td>
+                <td style="padding: 3px 5px; border: 1px solid #d1fae5; color: #334155;">
+                    {% if adj.note.note_reason %}{{ adj.note.note_reason }}{% if adj.notes %} — {{ adj.notes }}{% endif %}{% elif adj.notes %}{{ adj.notes }}{% else %}<span style="color: #64748b;">-</span>{% endif %}
+                </td>
+                <td style="padding: 3px 5px; border: 1px solid #d1fae5; text-align: right; font-weight: bold; color: #047857; white-space: nowrap;">-{{ doc.currency_symbol }} {{ adj.amount|indian_currency }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+{% endwith %}
+
 {# ── Unified Bottom: Left=BankDetails+AmtInWords+Terms | Right=Totals+Signature ── #}
 <div class="info-grid" style="margin-top: 6px; page-break-inside: avoid;">
     {# ─ LEFT COLUMN: Pay To + Amount in Words + Terms ─ #}
