@@ -2984,11 +2984,20 @@ def api_adjust_note(request):
         if adj_amt > unadj:
             return JsonResponse({'success': False, 'error': f'Adjustment amount (₹{adj_amt:,.2f}) cannot exceed note unadjusted balance (₹{unadj:,.2f}).'}, status=400)
 
+        adj_date_str = request.POST.get('adjustment_date', '').strip()
+        adj_date = timezone.now().date()
+        if adj_date_str:
+            import datetime
+            try:
+                adj_date = datetime.date.fromisoformat(adj_date_str)
+            except ValueError:
+                return JsonResponse({'success': False, 'error': 'Invalid adjustment date.'}, status=400)
+
         adjustment = NoteAdjustment.objects.create(
             note=note,
             invoice=invoice,
             amount=adj_amt,
-            adjustment_date=timezone.now().date(),
+            adjustment_date=adj_date,
             notes=notes or f"Adjusted against {invoice.number}",
             created_by=request.user,
         )
@@ -3019,6 +3028,43 @@ def api_adjust_note(request):
         })
     except Exception as e:
         return JsonResponse({'success': False, 'error': str(e)}, status=500)
+
+
+@require_POST
+@require_permission('DOCUMENTS', 'write')
+def api_update_note_adjustment(request, adjustment_id):
+    """
+    Update adjustment_date, notes, and optionally the linked Credit/Debit Note's note_reason.
+    """
+    import datetime
+    from documents.models import NoteAdjustment
+
+    adjustment = get_object_or_404(NoteAdjustment.objects.select_related('note', 'invoice'), id=adjustment_id)
+
+    adj_date_str = request.POST.get('adjustment_date', '').strip()
+    if adj_date_str:
+        try:
+            adjustment.adjustment_date = datetime.date.fromisoformat(adj_date_str)
+        except ValueError:
+            return JsonResponse({'success': False, 'error': 'Invalid adjustment date format (expected YYYY-MM-DD).'}, status=400)
+
+    if 'notes' in request.POST:
+        adjustment.notes = request.POST.get('notes', '').strip() or None
+
+    adjustment.save(update_fields=['adjustment_date', 'notes', 'updated_at'])
+
+    if 'note_reason' in request.POST and adjustment.note:
+        adjustment.note.note_reason = request.POST.get('note_reason', '').strip() or None
+        adjustment.note.save(update_fields=['note_reason'])
+
+    return JsonResponse({
+        'success': True,
+        'message': 'Adjustment details updated.',
+        'adjustment_id': adjustment.id,
+        'adjustment_date': adjustment.adjustment_date.isoformat() if adjustment.adjustment_date else '',
+        'notes': adjustment.notes or '',
+        'note_reason': (adjustment.note.note_reason or '') if adjustment.note else '',
+    })
 
 
 @require_permission('DOCUMENTS', 'read')

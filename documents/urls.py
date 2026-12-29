@@ -101,6 +101,7 @@ urlpatterns = [
     path('api/customer/<int:contact_id>/unadjusted-notes/', views.api_customer_unadjusted_notes, name='api_customer_unadjusted_notes'),
     path('api/customer/<int:contact_id>/invoices/', views.api_customer_invoices, name='api_customer_invoices'),
     path('api/adjust-note/', views.api_adjust_note, name='api_adjust_note'),
+    path('api/note-adjustment/<int:adjustment_id>/update/', views.api_update_note_adjustment, name='api_update_note_adjustment'),
 
     # Party/Vendor/Customer History & Related Documents API
     path('api/contact/<int:contact_id>/history/', views.api_contact_history, name='api_contact_history'),

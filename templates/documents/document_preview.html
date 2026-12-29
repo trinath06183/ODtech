@@ -687,8 +687,19 @@
                             <div class="text-slate-500">Adjusted on {{ adj.adjustment_date|date:"d M Y" }}{% if adj.notes %} • {{ adj.notes }}{% endif %}</div>
                         </div>
                     </div>
-                    <div class="text-right shrink-0">
+                    <div class="text-right shrink-0 flex flex-col items-end gap-1.5">
                         <span class="font-bold text-slate-800">-{{ doc.currency_symbol }} {{ adj.amount|floatformat:2 }}</span>
+                        <button type="button"
+                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 transition cursor-pointer"
+                                data-adj-id="{{ adj.id }}"
+                                data-note-number="{{ adj.note.number }}"
+                                data-adj-date="{{ adj.adjustment_date|date:'Y-m-d' }}"
+                                data-note-reason="{{ adj.note.note_reason|default:'' }}"
+                                data-adj-notes="{{ adj.notes|default:'' }}"
+                                onclick="openEditNoteAdjModal(this)">
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                            Edit
+                        </button>
                     </div>
                 </div>
                 {% endfor %}
@@ -3513,6 +3524,8 @@ function submitNoteAdjustment() {
     btn.innerHTML = `<svg class="animate-spin w-4 h-4 text-white inline mr-1" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> <span>Applying...</span>`;
 
     const notes = document.getElementById('adjust-notes-input').value.trim();
+    const adjDateEl = document.getElementById('adjust-date-input');
+    const adjDate = adjDateEl ? adjDateEl.value.trim() : '';
 
     let csrfToken = '{{ csrf_token }}';
     const csrfInput = document.querySelector('[name=csrfmiddlewaretoken]');
@@ -3523,6 +3536,7 @@ function submitNoteAdjustment() {
     fd.append('invoice_id', invoice_id);
     fd.append('amount', amt.toFixed(2));
     fd.append('notes', notes);
+    if (adjDate) fd.append('adjustment_date', adjDate);
 
     fetch('/documents/api/adjust-note/', {
         method: 'POST',
@@ -3608,6 +3622,13 @@ function submitNoteAdjustment() {
             </div>
 
             <div>
+                <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Adjusted On (Date)</label>
+                <input type="date" id="adjust-date-input"
+                       value="{% now 'Y-m-d' %}"
+                       class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition">
+            </div>
+
+            <div>
                 <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Adjustment Note / Memo (Optional)</label>
                 <input type="text" id="adjust-notes-input"
                        class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
@@ -3627,5 +3648,117 @@ function submitNoteAdjustment() {
         </form>
     </div>
 </div>
+
+<!-- ── Edit Credit Note Adjustment Modal ── -->
+<div id="edit-note-adj-modal" class="fixed inset-0 z-[9999] hidden flex items-center justify-center p-4">
+    <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeEditNoteAdjModal()"></div>
+    <div class="relative w-full max-w-md bg-white rounded-2xl shadow-2xl p-6 border border-slate-100">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+            <div>
+                <h3 class="text-base font-bold text-slate-800">Edit Credit Note Adjustment</h3>
+                <p id="edit-adj-subtitle" class="text-xs text-slate-500 mt-0.5"></p>
+            </div>
+            <button type="button" onclick="closeEditNoteAdjModal()" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg text-lg cursor-pointer">✕</button>
+        </div>
+
+        <div id="edit-adj-error" class="hidden mb-3 p-2.5 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl font-medium"></div>
+
+        <form onsubmit="event.preventDefault(); submitEditNoteAdjustment();" class="space-y-3.5">
+            <input type="hidden" id="edit-adj-id">
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Adjusted On (Date) <span class="text-rose-500">*</span></label>
+                <input type="date" id="edit-adj-date" required
+                       class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Credit Note Reason (Optional)</label>
+                <input type="text" id="edit-adj-note-reason"
+                       placeholder="e.g. 04 - Correction in Invoice"
+                       class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Adjustment Notes / Memo (Optional)</label>
+                <textarea id="edit-adj-notes" rows="2"
+                          placeholder="Leave blank to show only the reason on the invoice"
+                          class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white resize-none"></textarea>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="closeEditNoteAdjModal()"
+                        class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold text-xs cursor-pointer">
+                    Cancel
+                </button>
+                <button type="submit" id="btn-save-edit-adj"
+                        class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-sm cursor-pointer">
+                    Save Changes
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function openEditNoteAdjModal(btn) {
+    document.getElementById('edit-adj-id').value = btn.dataset.adjId || '';
+    document.getElementById('edit-adj-subtitle').textContent = btn.dataset.noteNumber ? `Credit Note: ${btn.dataset.noteNumber}` : '';
+    document.getElementById('edit-adj-date').value = btn.dataset.adjDate || '';
+    document.getElementById('edit-adj-note-reason').value = btn.dataset.noteReason || '';
+    document.getElementById('edit-adj-notes').value = btn.dataset.adjNotes || '';
+    document.getElementById('edit-adj-error').classList.add('hidden');
+    document.getElementById('edit-note-adj-modal').classList.remove('hidden');
+}
+
+function closeEditNoteAdjModal() {
+    document.getElementById('edit-note-adj-modal').classList.add('hidden');
+}
+
+function submitEditNoteAdjustment() {
+    const adjId = document.getElementById('edit-adj-id').value;
+    const adjDate = document.getElementById('edit-adj-date').value.trim();
+    const noteReason = document.getElementById('edit-adj-note-reason').value.trim();
+    const notes = document.getElementById('edit-adj-notes').value.trim();
+    const errEl = document.getElementById('edit-adj-error');
+    const btn = document.getElementById('btn-save-edit-adj');
+
+    if (!adjId || !adjDate) {
+        errEl.textContent = 'Adjustment date is required.';
+        errEl.classList.remove('hidden');
+        return;
+    }
+
+    const csrfToken = document.cookie.match(/(?:^|;\s*)odtech_bom_csrftoken=([^;]+)/)?.[1] || '{{ csrf_token }}';
+    const fd = new FormData();
+    fd.append('adjustment_date', adjDate);
+    fd.append('note_reason', noteReason);
+    fd.append('notes', notes);
+
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+    errEl.classList.add('hidden');
+
+    fetch(`/documents/api/note-adjustment/${adjId}/update/`, {
+        method: 'POST',
+        headers: { 'X-CSRFToken': csrfToken },
+        body: fd,
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            closeEditNoteAdjModal();
+            window.location.reload();
+        } else {
+            btn.disabled = false;
+            btn.textContent = 'Save Changes';
+            errEl.textContent = data.error || 'Failed to update adjustment.';
+            errEl.classList.remove('hidden');
+        }
+    })
+    .catch(err => {
+        btn.disabled = false;
+        btn.textContent = 'Save Changes';
+        errEl.textContent = 'Network error: ' + err.message;
+        errEl.classList.remove('hidden');
+    });
+}
+</script>
 
 {% endblock content %}
