@@ -2784,13 +2784,13 @@ function documentForm() {
         terms: '',
         termsList: [
             { label: 'Payment Terms:', selected: true, value: '' },
+            { label: 'GST:', selected: true, value: '' },
             { label: 'Delivery Time:', selected: true, value: '' },
             { label: 'Packaging and Forwarding:', selected: true, value: '' },
             { label: 'Fright and Transporting:', selected: true, value: '' },
             { label: 'Warranty:', selected: true, value: '' },
             { label: 'Installation,Commissioning and Training:', selected: true, value: '' },
             { label: 'User Manual of Machine:', selected: true, value: '' },
-            { label: 'GST:', selected: true, value: '' },
             { label: 'Quotation Validity:', selected: true, value: '' },
             { label: 'Other:', selected: true, value: '' }
         ],
@@ -2885,9 +2885,9 @@ function documentForm() {
 
         termsTemplates: {
             QTN: [
-                { label: 'Standard (40% advance, 3yr warranty)', value: "Payment Terms: 40% advance with PO against PI, 30% After machine delivery and work start at site, 20% after machine Installation and commissioning & 10% after project handover.\nDelivery Time: Within 06 to 08 Weeks from date of PO & Payment confirmation\nGST: 18% As applicable on above price\nFright and Transporting: Free Door Delivery\nQuotation Validity: 15 Days\nWarranty: 03 Year warranty on Products" },
-                { label: 'Cash on Delivery', value: "Payment Terms: 100% Cash on Delivery / Dispatch\nDelivery Time: Immediate / Within 1 Week from order confirmation\nGST: 18% inclusive\nWarranty: 1 Year replacement warranty" },
-                { label: '50-50 Split Payment', value: "Payment Terms: 50% advance along with PO, 50% immediately before dispatch from works\nDelivery Time: 3-4 Weeks from payment realization\nGST: 18% extra as charged on invoice" },
+                { label: 'Standard (40% advance, 3yr warranty)', value: "Payment Terms: 40% advance with PO against PI, 30% After machine delivery and work start at site, 20% after machine Installation and commissioning & 10% after project handover.\nGST: 18% As applicable on above price\nDelivery Time: Within 06 to 08 Weeks from date of PO & Payment confirmation\nFright and Transporting: Free Door Delivery\nQuotation Validity: 15 Days\nWarranty: 03 Year warranty on Products" },
+                { label: 'Cash on Delivery', value: "Payment Terms: 100% Cash on Delivery / Dispatch\nGST: 18% inclusive\nDelivery Time: Immediate / Within 1 Week from order confirmation\nWarranty: 1 Year replacement warranty" },
+                { label: '50-50 Split Payment', value: "Payment Terms: 50% advance along with PO, 50% immediately before dispatch from works\nGST: 18% extra as charged on invoice\nDelivery Time: 3-4 Weeks from payment realization" },
             ],
             INV: [
                 { label: 'Standard INV', value: "Payment Terms: 40% advance with PO against PI, 30% After machine delivery, 20% after Installation and 10% after project handover.\nWarranty: 03 Year warranty on Products" },
@@ -3061,6 +3061,24 @@ function documentForm() {
             const isConversion = {% if doc and is_conversion %}true{% else %}false{% endif %};
             const existingTerms = `{% if doc %}{{ doc.terms_and_conditions|default_if_none:"__NONE__"|escapejs }}{% endif %}`;
             const companyDefaultTerms = `{{ company.terms_conditions|default:''|escapejs }}`;
+            this.lastTermsByType = {{ last_terms_by_type_json|safe }} || {};
+
+            const loadPreviousOrDefaultTerms = (typeCode) => {
+                const prevTerms = (this.lastTermsByType && this.lastTermsByType[typeCode]) ? String(this.lastTermsByType[typeCode]).trim() : '';
+                if (prevTerms) {
+                    this.terms = prevTerms;
+                    this.parseExistingTerms(prevTerms);
+                    this.selectedTermsTemplate = 'custom';
+                    return true;
+                }
+                if (companyDefaultTerms) {
+                    this.terms = companyDefaultTerms;
+                    this.parseExistingTerms(companyDefaultTerms);
+                    return true;
+                }
+                this.loadDefaultTerms();
+                return Boolean(this.terms && this.terms.trim());
+            };
             
             if (isEditMode) {
                 // Edit mode: always load the document's own saved terms
@@ -3092,13 +3110,8 @@ function documentForm() {
                     this.updateTermsString();
                 }
             } else {
-                // New document: load company defaults or built-in defaults (do NOT bleed in lastSettings terms)
-                if (companyDefaultTerms) {
-                    this.terms = companyDefaultTerms;
-                    this.parseExistingTerms(companyDefaultTerms);
-                } else {
-                    this.loadDefaultTerms();
-                }
+                // New document: carry over the previous document's terms of the same type (user can edit)
+                this._loadedPrevTerms = loadPreviousOrDefaultTerms(this.docType);
             }
 
             {% if doc %}
@@ -3106,6 +3119,7 @@ function documentForm() {
             this.sections.payment_summary = {% if doc.show_payment_summary %}true{% else %}false{% endif %};
             this.sections.terms = {% if doc.terms_and_conditions %}true{% else %}false{% endif %};
             {% else %}
+            this.sections.terms = Boolean(this._loadedPrevTerms && this.terms && this.terms.trim());
             if (lastSettings) {
                 this.sections.tax_details = lastSettings.show_gst;
                 this.sections.payment_summary = lastSettings.show_payment_summary ?? true;
@@ -3144,9 +3158,10 @@ function documentForm() {
                         .catch(() => {});
                 }
 
-                // 3. Only auto-load default terms when changing doc type on a new document
+                // 3. On a new document, bring the previous document's terms for the selected type (editable)
                 if (!isEditMode && !isConversion) {
-                    this.loadDefaultTerms();
+                    const loaded = loadPreviousOrDefaultTerms(newVal);
+                    this.sections.terms = Boolean(loaded && this.terms && this.terms.trim());
                 }
                 if ((newVal === 'CRN' || newVal === 'DBN') && this.selectedCustomer) {
                     this.fetchCustomerInvoices(this.selectedCustomer);

@@ -1781,6 +1781,20 @@ def document_form(request, doc=None, default_type='QTN'):
             })
     existing_applied_notes_json = json.dumps(existing_applied_notes)
 
+    # Latest non-empty terms & conditions per document type (used to prefill new documents)
+    last_terms_by_type = {}
+    for dt_code, _ in Document.DOCUMENT_TYPES:
+        prev_doc = (
+            Document.objects.filter(type=dt_code)
+            .exclude(terms_and_conditions__isnull=True)
+            .exclude(terms_and_conditions='')
+            .order_by('-id')
+            .first()
+        )
+        if prev_doc and prev_doc.terms_and_conditions:
+            last_terms_by_type[dt_code] = prev_doc.terms_and_conditions
+    last_terms_by_type_json = json.dumps(last_terms_by_type)
+
     return render(request, 'documents/document_create.html', {
         'contacts': contacts,
         'recent_docs': recent_docs,
@@ -1797,6 +1811,7 @@ def document_form(request, doc=None, default_type='QTN'):
         'existing_applied_notes_json': existing_applied_notes_json,
         'table_columns_json': table_columns_json,
         'last_doc_settings_json': last_doc_settings_json,
+        'last_terms_by_type_json': last_terms_by_type_json,
         'milestones_json': milestones_json,
         'document_types': Document.DOCUMENT_TYPES,
         'company': company,

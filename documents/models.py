@@ -239,16 +239,16 @@ class Document(TimeStampedModel):
     def get_default_terms(cls, document_type):
         DEFAULT_TERMS_QTN = (
             "Payment: 40% advance with PO against PI, 30% After machine delivery and work start at site, 20% after machine Installation and commissioning & 10% after project handover.\n"
-            "Delivery: Within 06 to 08 Weeks from date of PO & Payment confirmation\n"
             "Taxes: GST 18% As applicable on above price\n"
+            "Delivery: Within 06 to 08 Weeks from date of PO & Payment confirmation\n"
             "Freight or Courier : Free Door Delivery\n"
             "Quotation Validity: 15 days\n"
             "Warranty: 03 Year warranty on Products(Warranty excludes on wear parts like Torch and it's Hoses, Electrodes, Safety items and consumables)"
         )
         DEFAULT_TERMS_OTHER = (
             "Payment: 40% advance with PO against PI, 30% After machine delivery and work start at site, 20% after machine Installation and commissioning & 10% after project handover.\n"
-            "Delivery: Within 06 to 08 Weeks from date of PO & Payment confirmation\n"
             "Taxes: GST 18% As applicable on above price\n"
+            "Delivery: Within 06 to 08 Weeks from date of PO & Payment confirmation\n"
             "Freight or Courier : Free Door Delivery\n"
             "Warranty: 03 Year warranty on Products(Warranty excludes on wear parts like Torch and it's Hoses, Electrodes, Safety items and consumables)"
         )
